@@ -25,7 +25,7 @@ export function CategorySection() {
 
     const fetchCategories = async () => {
         try {
-            const data = await api.getCategories();
+            const data = await api.getCategories({ mainOnly: 'true' });
             setCategories(data);
         } catch (error) {
             console.error('Error fetching categories:', error);

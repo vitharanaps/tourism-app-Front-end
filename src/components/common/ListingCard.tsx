@@ -4,7 +4,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader } from '../ui/card';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
-import { Star, MapPin, Heart, MessageSquare } from 'lucide-react';
+import { Star, MapPin, Heart, MessageSquare, Eye, CalendarCheck } from 'lucide-react';
 import { formatPrice } from '../../lib/utils';
 import { Listing } from '../../types';
 import Link from 'next/link';
@@ -55,7 +55,7 @@ export default function ListingCard({ listing }: ListingCardProps) {
         <Button
           variant="ghost"
           size="icon"
-          className="absolute top-2 right-2 sm:top-3 sm:right-3 bg-white/90 hover:bg-white text-gray-600 hover:text-red-500 rounded-full h-9 w-9 shadow-md transition-all backdrop-blur-sm"
+          className="absolute top-2 right-2 sm:top-3 sm:right-3 bg-white/90 dark:bg-gray-800/90 hover:bg-white dark:hover:bg-gray-800 text-gray-600 dark:text-gray-300 hover:text-red-500 rounded-full h-9 w-9 shadow-md transition-all backdrop-blur-sm"
           onClick={(e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -96,9 +96,23 @@ export default function ListingCard({ listing }: ListingCardProps) {
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-1.5">
-              <Star className="h-4 w-4 sm:h-5 sm:w-5 fill-yellow-400 text-yellow-400 flex-shrink-0" />
-              <span className="font-bold text-sm sm:text-base text-gray-800 dark:text-gray-200">{listing.rating.toFixed(1)}</span>
+              <Star className={`h-4 w-4 sm:h-5 sm:w-5 ${listing.rating > 0 ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'} flex-shrink-0`} />
+              <span className="font-bold text-sm sm:text-base text-gray-800 dark:text-gray-200">
+                {listing.rating > 0 ? listing.rating.toFixed(1) : 'New'}
+              </span>
               <span className="text-muted-foreground text-xs sm:text-sm">({listing.reviewCount} {listing.reviewCount === 1 ? 'review' : 'reviews'})</span>
+            </div>
+
+            {/* Engagement Metrics */}
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1 text-[10px] sm:text-xs text-muted-foreground font-medium bg-muted/50 dark:bg-gray-800/50 px-2 py-0.5 rounded-full">
+                <Eye className="h-3 w-3" />
+                {listing.viewsCount || 0}
+              </div>
+              <div className="flex items-center gap-1 text-[10px] sm:text-xs text-green-600 dark:text-green-400 font-bold bg-green-50 dark:bg-green-900/20 px-2 py-0.5 rounded-full">
+                <CalendarCheck className="h-3 w-3" />
+                {listing.bookingCount || 0}
+              </div>
             </div>
           </div>
 

@@ -78,6 +78,9 @@ export default function VendorDashboard() {
   const [city, setCity] = useState('')
   const [country, setCountry] = useState('Sri Lanka')
   const [amenities, setAmenities] = useState('')
+  const [categoryId, setCategoryId] = useState<string>('')
+  const [subcategoryId, setSubcategoryId] = useState<string>('')
+  const [dashboardSubCategories, setDashboardSubCategories] = useState<any[]>([])
   const [vendorChats, setVendorChats] = useState<any[]>([])
   const [loadingChats, setLoadingChats] = useState(false)
   const [selectedChat, setSelectedChat] = useState<any | null>(null)
@@ -101,7 +104,7 @@ export default function VendorDashboard() {
   const [selectedBusiness, setSelectedBusiness] = useState<any | null>(null)
   const [loadingBusinesses, setLoadingBusinesses] = useState(true)
   const [showNewBusinessModal, setShowNewBusinessModal] = useState(false)
-  const [newBusinessData, setNewBusinessData] = useState({ name: '', type: 'hotel', description: '', address: '', city: '', country: 'Sri Lanka' })
+  const [newBusinessData, setNewBusinessData] = useState({ name: '', type: 'hotel', description: '', address: '', city: '', country: 'Sri Lanka', email: '', phone: '' })
 
   // Staff Logic
   const [businessStaff, setBusinessStaff] = useState<any[]>([])
@@ -113,6 +116,9 @@ export default function VendorDashboard() {
   const [listings, setListings] = useState<any[]>([])
   const [loadingListings, setLoadingListings] = useState(false)
 
+  // Categories
+  const [categories, setCategories] = useState<any[]>([])
+
   // Redirect if not authenticated or not authorized
   useEffect(() => {
     if (!authLoading) {
@@ -121,9 +127,22 @@ export default function VendorDashboard() {
       } else {
         // Allow staff (who might be 'user' role) to attempt fetching businesses
         fetchBusinesses()
+        fetchCategories()
       }
     }
   }, [user, authLoading, router])
+
+  async function fetchCategories() {
+    try {
+      const data = await api.getCategories();
+      setCategories(data);
+      if (data.length > 0 && !newBusinessData.name) {
+        setNewBusinessData(prev => ({ ...prev, type: data[0].slug }));
+      }
+    } catch (error) {
+      console.error("Failed to fetch categories", error);
+    }
+  }
 
   async function fetchBusinesses() {
     setLoadingBusinesses(true)
@@ -296,13 +315,20 @@ export default function VendorDashboard() {
       formData.append("type", type);
       formData.append("price", price.toString());
       formData.append("currency", currency);
-      formData.append("address", address);
-      formData.append("city", city);
-      formData.append("country", country);
+
+
+
+      // Location details are inherited from business profile
+
+
+
       formData.append("lat", "0");
       formData.append("lng", "0");
       if (amenities) formData.append("amenities", amenities);
       if (selectedBusiness) formData.append("business_id", selectedBusiness.id.toString());
+      if (categoryId) formData.append("category_id", categoryId);
+      if (subcategoryId) formData.append("subcategory_id", subcategoryId);
+
       imageFiles.forEach(file => formData.append("images", file));
 
       await api.createVendorListing(formData);
@@ -335,6 +361,16 @@ export default function VendorDashboard() {
     setCity(listing.location?.city || "");
     setCountry(listing.location?.country || "Sri Lanka");
     setAmenities(listing.amenities?.join(", ") || "");
+    setCategoryId(listing.category_id?.toString() || "");
+    setSubcategoryId(listing.subcategory_id?.toString() || "");
+
+    // Update subcategories list for the select
+    if (listing.category_id) {
+      setDashboardSubCategories(categories.filter(c => c.parent_id === listing.category_id));
+    } else {
+      setDashboardSubCategories([]);
+    }
+
     setImageFiles([]); // Reset new files
     setShowEditModal(true);
   }
@@ -351,13 +387,15 @@ export default function VendorDashboard() {
       formData.append("type", type);
       formData.append("price", price.toString());
       formData.append("currency", currency);
-      formData.append("address", address);
-      formData.append("city", city);
-      formData.append("country", country);
+
+
+
       formData.append("lat", editingListing.location?.coordinates?.lat?.toString() || "0");
       formData.append("lng", editingListing.location?.coordinates?.lng?.toString() || "0");
       if (amenities) formData.append("amenities", amenities);
       if (selectedBusiness) formData.append("business_id", selectedBusiness.id.toString());
+      if (categoryId) formData.append("category_id", categoryId);
+      if (subcategoryId) formData.append("subcategory_id", subcategoryId);
 
       // Append existing images
       editingListing.images.forEach((img: string) => formData.append("existingImages", img));
@@ -416,6 +454,20 @@ export default function VendorDashboard() {
       toast.error(error.message || 'Failed to send offer')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const handleDashboardCategoryChange = (val: string) => {
+    setCategoryId(val);
+    setSubcategoryId(""); // Reset subcategory
+
+    const catId = parseInt(val);
+    const mainCat = categories.find(c => c.id === catId);
+    if (mainCat) {
+      setType(mainCat.slug as any);
+      setDashboardSubCategories(categories.filter(c => c.parent_id === catId));
+    } else {
+      setDashboardSubCategories([]);
     }
   }
 
@@ -534,7 +586,7 @@ export default function VendorDashboard() {
                 await api.createBusiness(newBusinessData);
                 toast.success("Business registered successfully!");
                 setShowNewBusinessModal(false);
-                setNewBusinessData({ name: '', type: 'hotel', description: '', address: '', city: '', country: 'Sri Lanka' });
+                setNewBusinessData({ name: '', type: 'hotel', description: '', address: '', city: '', country: 'Sri Lanka', email: '', phone: '' });
                 fetchBusinesses();
               } catch (err: any) {
                 toast.error(err.message);
@@ -554,20 +606,41 @@ export default function VendorDashboard() {
                     value={newBusinessData.type}
                     onChange={e => setNewBusinessData({ ...newBusinessData, type: e.target.value })}
                   >
-                    <option value="hotel">Hotel</option>
-                    <option value="vehicle">Vehicle Service</option>
-                    <option value="boat">Boat Service</option>
-                    <option value="restaurant">Restaurant</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.slug}>{cat.name}</option>
+                    ))}
+                    {categories.length === 0 && (
+                      <>
+                        <option value="hotel">Hotel</option>
+                        <option value="vehicle">Vehicle Service</option>
+                        <option value="boat">Boat Service</option>
+                        <option value="restaurant">Restaurant</option>
+                      </>
+                    )}
                   </select>
                 </div>
+                <div className="space-y-2">
+                  <Label>Email Address</Label>
+                  <Input type="email" required value={newBusinessData.email} onChange={e => setNewBusinessData({ ...newBusinessData, email: e.target.value })} placeholder="contact@resort.com" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Phone Number</Label>
+                  <Input required value={newBusinessData.phone} onChange={e => setNewBusinessData({ ...newBusinessData, phone: e.target.value })} placeholder="+94 77..." />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label>City</Label>
                   <Input required value={newBusinessData.city} onChange={e => setNewBusinessData({ ...newBusinessData, city: e.target.value })} />
                 </div>
+                <div className="space-y-2">
+                  <Label>Full Address</Label>
+                  <Input required value={newBusinessData.address} onChange={e => setNewBusinessData({ ...newBusinessData, address: e.target.value })} />
+                </div>
               </div>
               <div className="space-y-2">
                 <Label>Description</Label>
-                <Textarea value={newBusinessData.description} onChange={e => setNewBusinessData({ ...newBusinessData, description: e.target.value })} rows={3} />
+                <Textarea value={newBusinessData.description} onChange={e => setNewBusinessData({ ...newBusinessData, description: e.target.value })} rows={2} />
               </div>
               <Button type="submit" disabled={submitting} className="w-full h-12 rounded-xl bg-blue-600">
                 {submitting ? <Loader2 className="animate-spin h-5 w-5" /> : "Register Business"}
@@ -812,8 +885,19 @@ export default function VendorDashboard() {
                               <Eye className="h-3 w-3 mr-1" /> View Product
                             </Button>
 
+                            <Button
+                              size="sm"
+                              className="bg-blue-600 hover:bg-blue-700 w-full h-8 text-xs flex items-center justify-center gap-1.5"
+                              onClick={() => {
+                                openChat(request.user_id, request.listing_id, request.user_name || 'Customer');
+                              }}
+                            >
+                              <MessageCircle className="h-3 w-3" />
+                              Chat with User
+                            </Button>
+
                             {request.offer_status === null ? (
-                              <Button onClick={() => handleOpenOfferModal(request)} className="bg-blue-600 hover:bg-blue-700 shadow-lg shadow-blue-500/20 w-full">
+                              <Button onClick={() => handleOpenOfferModal(request)} className="bg-green-600 hover:bg-green-700 shadow-lg shadow-green-500/20 w-full">
                                 <Plus className="h-4 w-4 mr-2" /> Create Offer
                               </Button>
                             ) : (
@@ -908,6 +992,17 @@ export default function VendorDashboard() {
                                 <Badge className={b.payment_status === 'paid' ? 'bg-emerald-500' : 'bg-orange-500'}>
                                   {b.payment_status.toUpperCase()}
                                 </Badge>
+
+                                <Button
+                                  size="sm"
+                                  className="bg-blue-600 hover:bg-blue-700 h-7 text-[10px] flex items-center gap-1"
+                                  onClick={() => {
+                                    openChat(b.user_id, b.listing_id, b.user_name || 'Customer');
+                                  }}
+                                >
+                                  <MessageCircle className="h-3 w-3" />
+                                  Chat with User
+                                </Button>
 
                                 {b.payment_status === 'unpaid' && b.payment_method === 'cash' && b.status !== 'cancelled' && (
                                   <Button
@@ -1144,17 +1239,54 @@ export default function VendorDashboard() {
           <form onSubmit={handleCreateListing} className="space-y-5 mt-4">
             {error && <p className="text-xs font-bold text-red-500 bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label><Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" /></div>
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Category</Label><select value={type} onChange={e => setType(e.target.value as any)} className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"><option value="vehicle">Vehicle</option><option value="hotel">Hotel</option><option value="restaurant">Restaurant</option><option value="activity">Activity</option></select></div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label>
+                <Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Category</Label>
+                <select
+                  value={categoryId}
+                  onChange={e => handleDashboardCategoryChange(e.target.value)}
+                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                  required
+                >
+                  <option value="">Select Category</option>
+                  {categories.filter(c => !c.parent_id).map(cat => (
+                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Sub-category (Optional)</Label>
+                <select
+                  value={subcategoryId}
+                  onChange={e => setSubcategoryId(e.target.value)}
+                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                  disabled={dashboardSubCategories.length === 0}
+                >
+                  <option value="">{dashboardSubCategories.length === 0 ? "No sub-categories" : "Select Sub-category"}</option>
+                  {dashboardSubCategories.map(cat => (
+                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="hidden"></div>
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Base Price</Label><Input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} required /></div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Currency</Label><Input value={currency} onChange={e => setCurrency(e.target.value)} /></div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">City</Label><Input value={city} onChange={e => setCity(e.target.value)} required /></div>
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Full Address</Label><Input value={address} onChange={e => setAddress(e.target.value)} required /></div>
+            <div className="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 flex items-center gap-3">
+              <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-map-pin"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+              </div>
+              <p className="text-[10px] md:text-xs font-medium text-blue-700 leading-tight">
+                Location data (Address, City) will be automatically pulled from your business profile: <span className="font-bold">{selectedBusiness?.name}</span>.
+              </p>
             </div>
             <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Photos (max 5)</Label><Input type="file" multiple accept="image/*" onChange={e => setImageFiles(Array.from(e.target.files || []).slice(0, 5))} /></div>
             <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Description</Label><Textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} placeholder="Highlights, service details, specialities..." /></div>
@@ -1170,8 +1302,41 @@ export default function VendorDashboard() {
             {error && <p className="text-xs font-bold text-red-500 bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label><Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" /></div>
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Category</Label><select value={type} onChange={e => setType(e.target.value as any)} className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"><option value="vehicle">Vehicle</option><option value="hotel">Hotel</option><option value="restaurant">Restaurant</option><option value="activity">Activity</option></select></div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label>
+                <Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Category</Label>
+                <select
+                  value={categoryId}
+                  onChange={e => handleDashboardCategoryChange(e.target.value)}
+                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                  required
+                >
+                  <option value="">Select Category</option>
+                  {categories.filter(c => !c.parent_id).map(cat => (
+                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Sub-category (Optional)</Label>
+                <select
+                  value={subcategoryId}
+                  onChange={e => setSubcategoryId(e.target.value)}
+                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                  disabled={dashboardSubCategories.length === 0}
+                >
+                  <option value="">{dashboardSubCategories.length === 0 ? "No sub-categories" : "Select Sub-category"}</option>
+                  {dashboardSubCategories.map(cat => (
+                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="hidden"></div>
             </div>
 
             <div className="grid grid-cols-3 gap-4">
@@ -1180,9 +1345,13 @@ export default function VendorDashboard() {
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">City</Label><Input value={city} onChange={e => setCity(e.target.value)} required /></div>
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Full Address</Label><Input value={address} onChange={e => setAddress(e.target.value)} required /></div>
+            <div className="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 flex items-center gap-3">
+              <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-map-pin"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+              </div>
+              <p className="text-[10px] md:text-xs font-medium text-blue-700 leading-tight">
+                Location data (Address, City) will be automatically pulled from your business profile: <span className="font-bold">{selectedBusiness?.name}</span>.
+              </p>
             </div>
 
             {/* Existing Images Preview */}

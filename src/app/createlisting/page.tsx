@@ -18,7 +18,8 @@ import { useRouter } from 'next/navigation';
 const listingSchema = z.object({
   title: z.string().min(5, 'Title must be at least 5 characters'),
   description: z.string().min(20, 'Description must be at least 20 characters'),
-  type: z.enum(['hotel', 'activity', 'restaurant', 'vehicle']),
+  categoryId: z.string().min(1, 'Please select a category'),
+  subcategoryId: z.string().optional(),
   price: z.number().positive('Price must be a positive number'),
   address: z.string().min(10, 'Address is required'),
   city: z.string().min(2, 'City is required'),
@@ -36,28 +37,41 @@ export default function CreateListingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [businesses, setBusinesses] = useState<any[]>([]);
   const [loadingBusinesses, setLoadingBusinesses] = useState(true);
+  const [categories, setCategories] = useState<any[]>([]);
+  const [loadingCategories, setLoadingCategories] = useState(true);
+  const [subCategories, setSubCategories] = useState<any[]>([]);
+  const [availableAmenities, setAvailableAmenities] = useState<string[]>(['WiFi', 'Parking', 'Pool', 'AC', 'Pet Friendly', 'Gym']);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
 
-  const { control, handleSubmit, formState: { errors } } = useForm<ListingFormData>({
+  const { control, handleSubmit, watch, setValue, formState: { errors } } = useForm<ListingFormData>({
     resolver: zodResolver(listingSchema),
     defaultValues: {
-      type: 'hotel',
+      categoryId: '',
+      subcategoryId: '',
       amenities: [],
       businessId: '',
     },
   });
 
   React.useEffect(() => {
-    async function fetchBusinesses() {
+    async function fetchData() {
       try {
-        const data = await api.getMyBusinesses();
-        setBusinesses(data);
+        setLoadingBusinesses(true);
+        setLoadingCategories(true);
+        const [bizData, catData] = await Promise.all([
+          api.getMyBusinesses(),
+          api.getCategories()
+        ]);
+        setBusinesses(bizData);
+        setCategories(catData);
       } catch (err) {
-        console.error("Failed to fetch businesses", err);
+        console.error("Failed to fetch data", err);
       } finally {
         setLoadingBusinesses(false);
+        setLoadingCategories(false);
       }
     }
-    fetchBusinesses();
+    fetchData();
   }, []);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -85,7 +99,6 @@ export default function CreateListingPage() {
       const formData = new FormData();
       formData.append("title", data.title);
       formData.append("description", data.description);
-      formData.append("type", data.type);
       formData.append("price", data.price.toString());
       formData.append("currency", "USD");
       formData.append("address", data.address);
@@ -94,6 +107,16 @@ export default function CreateListingPage() {
       formData.append("lat", "0");
       formData.append("lng", "0");
       formData.append("business_id", data.businessId);
+      formData.append("category_id", data.categoryId);
+      if (data.subcategoryId) {
+        formData.append("subcategory_id", data.subcategoryId);
+      }
+
+      // Also set type for backward compatibility / list rendering if needed
+      const mainCat = categories.find(c => c.id.toString() === data.categoryId);
+      if (mainCat) {
+        formData.append("type", mainCat.slug);
+      }
 
       if (data.amenities) {
         formData.append("amenities", data.amenities.join(","));
@@ -114,7 +137,24 @@ export default function CreateListingPage() {
     }
   };
 
-  const amenitiesList = ['WiFi', 'Parking', 'Pool', 'AC', 'Pet Friendly', 'Gym'];
+  const handleCategoryChange = (val: string, onChange: any) => {
+    onChange(val);
+    setSelectedCategoryId(val);
+    setValue('subcategoryId', ''); // Reset subcategory when category changes
+
+    const catId = parseInt(val);
+    const category = categories.find(c => c.id === catId);
+
+    // Filter subcategories for this category
+    const subs = categories.filter(c => c.parent_id === catId);
+    setSubCategories(subs);
+
+    if (category && category.amenities && category.amenities.length > 0) {
+      setAvailableAmenities(category.amenities);
+    } else {
+      setAvailableAmenities(['WiFi', 'Parking', 'Pool', 'AC', 'Pet Friendly', 'Gym']);
+    }
+  };
 
   return (
     <div className="bg-background">
@@ -139,18 +179,36 @@ export default function CreateListingPage() {
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <Label htmlFor="type">Listing Type</Label>
-                  <Controller name="type" control={control} render={({ field }) => (
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                  <Label htmlFor="categoryId">Category</Label>
+                  <Controller name="categoryId" control={control} render={({ field }) => (
+                    <Select onValueChange={(val) => handleCategoryChange(val, field.onChange)} value={field.value}>
+                      <SelectTrigger><SelectValue placeholder={loadingCategories ? "Loading..." : "Select category"} /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="hotel">Hotel</SelectItem>
-                        <SelectItem value="activity">Activity</SelectItem>
-                        <SelectItem value="restaurant">Restaurant</SelectItem>
-                        <SelectItem value="vehicle">Vehicle</SelectItem>
+                        {categories.filter(c => !c.parent_id).map(cat => (
+                          <SelectItem key={cat.id} value={cat.id.toString()}>{cat.icon} {cat.name}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   )} />
+                  {errors.categoryId && <p className="text-red-500 text-sm mt-1">{errors.categoryId.message}</p>}
+                </div>
+                <div>
+                  <Label htmlFor="subcategoryId">Sub-category (Optional)</Label>
+                  <Controller name="subcategoryId" control={control} render={({ field }) => (
+                    <Select onValueChange={field.onChange} value={field.value} disabled={subCategories.length === 0}>
+                      <SelectTrigger><SelectValue placeholder={subCategories.length === 0 ? "No sub-categories" : "Select sub-category"} /></SelectTrigger>
+                      <SelectContent>
+                        {subCategories.map(cat => (
+                          <SelectItem key={cat.id} value={cat.id.toString()}>{cat.icon} {cat.name}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )} />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="hidden">
+                  {/* Keep type for schema but hide it if we're using categoryId now */}
                 </div>
                 <div>
                   <Label htmlFor="price">Price (per night/event)</Label>
@@ -210,7 +268,7 @@ export default function CreateListingPage() {
             <CardContent>
               <Controller name="amenities" control={control} render={({ field }) => (
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-                  {amenitiesList.map(amenity => (
+                  {availableAmenities.map(amenity => (
                     <div key={amenity} className="flex items-center space-x-2">
                       <Checkbox
                         id={amenity}

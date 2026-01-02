@@ -127,25 +127,28 @@ export default function UserBookingsPage() {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <Tabs defaultValue="bookings" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-2 lg:w-[450px]">
-            <TabsTrigger value="bookings" className="relative flex items-center justify-center">
-              Bookings
-              <Badge variant="secondary" className="ml-2 bg-gray-100 text-gray-700">
+          <TabsList className="grid w-full grid-cols-3 lg:w-[600px]">
+            <TabsTrigger value="bookings" className="relative flex items-center justify-center gap-2">
+              <Calendar className="h-4 w-4" />
+              <span className="hidden sm:inline">Bookings</span>
+              <Badge variant="secondary" className="ml-1 bg-gray-100 text-gray-700">
                 {bookings.length}
               </Badge>
             </TabsTrigger>
-            <TabsTrigger value="requests" className="relative flex items-center justify-center">
-              Offer Requests
+            <TabsTrigger value="requests" className="relative flex items-center justify-center gap-2">
+              <MessageSquare className="h-4 w-4" />
+              <span className="hidden sm:inline">Offer Requests</span>
               <Badge
                 variant="secondary"
-                className={`ml-2 ${requests.some(r => r.offer_status === 'pending') ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                className={`ml-1 ${requests.some(r => r.offer_status === 'pending') ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
               >
                 {requests.length}
               </Badge>
             </TabsTrigger>
-            <TabsTrigger value="messages" className="relative flex items-center justify-center">
-              Messages
-              <Badge variant="secondary" className="ml-2 bg-gray-100 text-gray-700">
+            <TabsTrigger value="messages" className="relative flex items-center justify-center gap-2">
+              <MessageCircle className="h-4 w-4" />
+              <span className="hidden sm:inline">Messages</span>
+              <Badge variant="secondary" className="ml-1 bg-gray-100 text-gray-700">
                 {chats.length}
               </Badge>
             </TabsTrigger>
@@ -213,7 +216,15 @@ export default function UserBookingsPage() {
                         <Button variant="outline" asChild>
                           <Link href={`/singleProduct/${booking.listing_id}`}>View Listing</Link>
                         </Button>
-                        <Button className="bg-blue-600 hover:bg-blue-700">Contact Vendor</Button>
+                        <Button
+                          className="bg-blue-600 hover:bg-blue-700 flex items-center gap-2"
+                          onClick={() => {
+                            openChat(booking.vendor_id, booking.listing_id, booking.vendor_name || 'Vendor');
+                          }}
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          <span className="hidden sm:inline">Contact Vendor</span>
+                        </Button>
                         {booking.status === 'confirmed' || booking.status === 'active' ? (
                           <Button variant="destructive" onClick={async () => {
                             if (confirm("Are you sure you want to cancel this booking?")) {
@@ -382,10 +393,22 @@ export default function UserBookingsPage() {
           <TabsContent value="messages" className="bg-white dark:bg-gray-950 rounded-2xl border shadow-sm overflow-hidden h-[650px]">
             <div className="flex h-full">
               {/* Sidebar: Chat List */}
-              <div className="w-full md:w-80 border-r flex flex-col bg-muted/5">
-                <div className="p-4 border-b bg-card">
-                  <h3 className="font-bold text-lg">Conversations</h3>
-                  <p className="text-xs text-muted-foreground mt-1">{chats.length} active chats</p>
+              <div className="w-full md:w-96 border-r flex flex-col bg-muted/5">
+                <div className="p-5 border-b bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-950 dark:to-purple-950">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h3 className="font-bold text-lg flex items-center gap-2">
+                        <MessageCircle className="h-5 w-5 text-blue-600" />
+                        Conversations
+                      </h3>
+                      <p className="text-xs text-muted-foreground mt-1">{chats.length} active chat{chats.length !== 1 ? 's' : ''}</p>
+                    </div>
+                    {chats.some(c => c.unread_count > 0) && (
+                      <Badge className="bg-blue-600">
+                        {chats.reduce((sum, c) => sum + (c.unread_count || 0), 0)} new
+                      </Badge>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex-1 overflow-y-auto">
@@ -394,17 +417,40 @@ export default function UserBookingsPage() {
                       {chats.map(chat => (
                         <div
                           key={chat.id}
-                          className={`p-4 flex items-center gap-3 cursor-pointer transition-all hover:bg-muted/50 relative group ${selectedChat?.id === chat.id ? 'bg-primary/5 border-l-4 border-primary' : ''
+                          className={`p-4 flex items-center gap-3 cursor-pointer transition-all hover:bg-blue-50 dark:hover:bg-blue-950/20 relative group border-l-4 ${selectedChat?.id === chat.id
+                            ? 'bg-blue-50 dark:bg-blue-950/20 border-blue-600'
+                            : 'border-transparent hover:border-blue-200'
                             }`}
                           onClick={() => setSelectedChat(chat)}
                         >
-                          <Avatar className="h-12 w-12 border shrink-0">
-                            <AvatarImage src={chat.vendor_image} />
-                            <AvatarFallback>{chat.vendor_name?.[0]}</AvatarFallback>
-                          </Avatar>
-                          <div className="flex-1 min-w-0 pr-6">
-                            <h4 className="font-bold text-sm truncate">{chat.vendor_name}</h4>
-                            <p className="text-xs text-muted-foreground truncate">{chat.listing_title}</p>
+                          <div className="relative">
+                            <Avatar className="h-14 w-14 border-2 border-white shadow-sm shrink-0">
+                              <AvatarImage src={chat.vendor_image} />
+                              <AvatarFallback className="bg-gradient-to-br from-blue-500 to-purple-500 text-white font-bold">
+                                {chat.vendor_name?.[0]}
+                              </AvatarFallback>
+                            </Avatar>
+                            {chat.unread_count > 0 && (
+                              <span className="absolute -top-1 -right-1 h-5 w-5 bg-blue-600 rounded-full text-[10px] font-bold flex items-center justify-center text-white">
+                                {chat.unread_count}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex-1 min-w-0 pr-8">
+                            <div className="flex items-center justify-between mb-1">
+                              <h4 className="font-bold text-sm truncate">{chat.vendor_name}</h4>
+                              {chat.last_message_time && (
+                                <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                                  {new Date(chat.last_message_time).toLocaleDateString()}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground truncate mb-1">{chat.listing_title}</p>
+                            {chat.last_message && (
+                              <p className="text-xs text-gray-600 dark:text-gray-400 truncate italic">
+                                "{chat.last_message}"
+                              </p>
+                            )}
                           </div>
 
                           <Button
@@ -424,9 +470,14 @@ export default function UserBookingsPage() {
                       ))}
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center justify-center p-8 text-center h-full opacity-60">
-                      <MessageSquare className="h-10 w-10 mb-3" />
-                      <p className="text-sm font-medium">No messages found</p>
+                    <div className="flex flex-col items-center justify-center p-8 text-center h-full">
+                      <div className="bg-blue-50 dark:bg-blue-950/20 h-20 w-20 rounded-full flex items-center justify-center mb-4">
+                        <MessageCircle className="h-10 w-10 text-blue-500" />
+                      </div>
+                      <h4 className="font-bold text-lg mb-2">No Messages Yet</h4>
+                      <p className="text-sm text-muted-foreground max-w-xs">
+                        Start a conversation with vendors to discuss your bookings and get personalized offers.
+                      </p>
                     </div>
                   )}
                 </div>

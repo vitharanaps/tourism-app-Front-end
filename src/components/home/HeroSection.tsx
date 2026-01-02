@@ -4,9 +4,34 @@ import { Button } from "../ui/button";
 import { Search, MapPin, Users } from "lucide-react";
 import Image from "next/image";
 import { useTheme } from "next-themes";
+import { useRouter } from "next/navigation";
+import { api } from "../../lib/api";
 
 export default function HeroSection() {
   const { theme } = useTheme();
+  const router = useRouter();
+  const [categories, setCategories] = React.useState<any[]>([]);
+  const [selectedCategory, setSelectedCategory] = React.useState("");
+  const [destination, setDestination] = React.useState("");
+
+  React.useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const data = await api.getCategories({ mainOnly: 'true' });
+        setCategories(data);
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+      }
+    };
+    fetchCategories();
+  }, []);
+
+  const handleSearch = () => {
+    const params = new URLSearchParams();
+    if (destination) params.set("city", destination);
+    if (selectedCategory) params.set("category", selectedCategory);
+    router.push(`/explore?${params.toString()}`);
+  };
 
   return (
     <section className="relative">
@@ -36,35 +61,43 @@ export default function HeroSection() {
           <div className="bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-xl max-w-4xl mx-auto">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
               {/* Destination */}
-              <div className="space-y-2">
+              <div className="space-y-2 text-left">
                 <label className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center">
                   <MapPin className="h-4 w-4 mr-1" />
                   Where to?
                 </label>
                 <input
                   type="text"
-                  placeholder="City, destination, or property"
+                  placeholder="City, destination..."
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
                   className="w-full px-3 py-3 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 rounded-lg focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-white"
                 />
               </div>
 
               {/* Category */}
-              <div className="space-y-2">
+              <div className="space-y-2 text-left">
                 <label className="text-sm font-medium text-gray-700 dark:text-gray-300 flex items-center">
                   <Users className="h-4 w-4 mr-1" />
                   Category
                 </label>
-                <select className="w-full px-3 py-3 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 rounded-lg focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-white">
-                  <option>Hotels</option>
-                  <option>Restaurants</option>
-                  <option>Tours</option>
-                  <option>Vehicles</option>
-                  <option>Events</option>
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => setSelectedCategory(e.target.value)}
+                  className="w-full px-3 py-3 border border-gray-300 dark:border-gray-700 dark:bg-gray-800 rounded-lg focus:ring-2 focus:ring-blue-500 text-gray-900 dark:text-white"
+                >
+                  <option value="">All Categories</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.slug}>{cat.name}</option>
+                  ))}
                 </select>
               </div>
 
               {/* Search Button */}
-              <Button className="w-full h-[48px] py-3 text-lg font-semibold bg-blue-600 hover:bg-blue-700 text-white">
+              <Button
+                onClick={handleSearch}
+                className="w-full h-[48px] py-3 text-lg font-semibold bg-blue-600 hover:bg-blue-700 text-white"
+              >
                 <Search className="h-5 w-5 mr-2" />
                 Search
               </Button>

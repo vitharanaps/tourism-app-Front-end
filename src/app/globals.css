@@ -120,3 +120,28 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* DayPicker Dark Mode Overrides */
+.dark .rdp {
+  --rdp-cell-size: 38px;
+  --rdp-accent-color: var(--primary);
+  --rdp-background-color: var(--primary);
+  --rdp-accent-color-foreground: var(--primary-foreground);
+  color: var(--foreground);
+}
+
+.dark .rdp-day_today:not(.rdp-day_outside) {
+  color: var(--primary);
+  font-weight: bold;
+}
+
+.dark .rdp-day_selected, 
+.dark .rdp-day_selected:focus-visible, 
+.dark .rdp-day_selected:hover {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.dark .rdp-button:hover:not([disabled]):not(.rdp-day_selected) {
+  background-color: var(--muted);
+}

@@ -39,6 +39,24 @@ export const api = {
     return fetchClient(`/api/listings/${id}`);
   },
 
+  getExploreListings: async (params?: Record<string, any>) => {
+    // Filter out undefined values
+    const filteredParams: Record<string, string> = {};
+    if (params) {
+      Object.keys(params).forEach(key => {
+        if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+          filteredParams[key] = params[key].toString();
+        }
+      });
+    }
+    const searchParams = new URLSearchParams(filteredParams).toString();
+    return fetchClient(`/api/listings/explore?${searchParams}`);
+  },
+
+  getUniqueCities: async () => {
+    return fetchClient("/api/listings/cities");
+  },
+
   // Bookings
   createBooking: async (data: any) => {
     return fetchClient("/api/bookings", {
@@ -304,8 +322,9 @@ export const api = {
   },
 
   // Categories
-  getCategories: async () => {
-    return fetchClient("/api/categories");
+  getCategories: async (params?: Record<string, any>) => {
+    const searchParams = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/categories?${searchParams}`);
   },
 
   getAllCategoriesAdmin: async () => {
@@ -316,14 +335,35 @@ export const api = {
     return fetchClient(`/api/categories/${id}`);
   },
 
-  createCategory: async (data: { name: string; slug: string; icon: string; description?: string; display_order?: number }) => {
+  createCategory: async (data: {
+    name: string;
+    slug: string;
+    icon: string;
+    description?: string;
+    display_order?: number;
+    amenities?: string[];
+    date_type?: 'range' | 'single' | 'none';
+    has_booking_flow?: boolean;
+    parent_id?: number | null;
+  }) => {
     return fetchClient("/api/categories/admin", {
       method: "POST",
       body: JSON.stringify(data),
     });
   },
 
-  updateCategory: async (id: string | number, data: { name?: string; slug?: string; icon?: string; description?: string; is_active?: boolean; display_order?: number }) => {
+  updateCategory: async (id: string | number, data: {
+    name?: string;
+    slug?: string;
+    icon?: string;
+    description?: string;
+    is_active?: boolean;
+    display_order?: number;
+    amenities?: string[];
+    date_type?: 'range' | 'single' | 'none';
+    has_booking_flow?: boolean;
+    parent_id?: number | null;
+  }) => {
     return fetchClient(`/api/categories/admin/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),

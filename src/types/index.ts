@@ -27,10 +27,24 @@ export interface Vendor extends User {
   totalReviews: number
 }
 
+export interface Category {
+  id: number;
+  name: string;
+  slug: string;
+  icon: string;
+  description?: string;
+  is_active: boolean;
+  display_order: number;
+  parent_id?: number | null;
+  amenities?: string[];
+  date_type?: 'range' | 'single' | 'none';
+  has_booking_flow?: boolean;
+}
+
 export interface Listing {
   id: string
   vendorId: string
-  vendor?: Vendor
+  vendor?: Partial<Vendor>
   title: string
   description: string
   type: 'hotel' | 'restaurant' | 'vehicle' | 'activity'
@@ -54,8 +68,17 @@ export interface Listing {
   today_views?: number
   order_count?: number
   is_active?: boolean
+  has_booking_flow?: boolean
+  date_type?: 'range' | 'single' | 'none'
+  business_name?: string
+  business_description?: string
+  business_city?: string
+  business_phone?: string
+  business_email?: string
   createdAt: Date
   updatedAt: Date
+  viewsCount?: number;
+  bookingCount?: number;
 }
 
 export interface Booking {

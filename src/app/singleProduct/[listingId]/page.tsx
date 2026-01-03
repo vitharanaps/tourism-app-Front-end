@@ -112,7 +112,7 @@ export default function ListingDetailPage() {
     business_description: data.business_description,
     business_city: data.business_city,
     business_phone: data.business_phone,
-    business_email: data.business_email,
+    price_unit: data.price_unit
   });
 
   const fetchRelated = async () => {
@@ -434,7 +434,7 @@ export default function ListingDetailPage() {
                     </Badge>
                     <div className="flex items-center gap-1 text-yellow-500 bg-yellow-50 px-3 py-1 rounded-full text-xs font-bold border border-yellow-100 dark:bg-yellow-900/20 dark:border-yellow-900/30">
                       <Star className={`h-3.5 w-3.5 ${listing?.rating > 0 ? 'fill-current' : ''}`} />
-                      {listing?.rating > 0 ? `${listing?.rating?.toFixed(1)} (${listing.reviewCount} reviews)` : 'New'}
+                      {listing?.rating > 0 && typeof listing.rating === 'number' ? `${listing.rating.toFixed(1)} (${listing.reviewCount} reviews)` : Number(listing?.rating || 0) > 0 ? `${Number(listing.rating).toFixed(1)} (${listing.reviewCount} reviews)` : 'New'}
                     </div>
                   </div>
 
@@ -573,9 +573,9 @@ export default function ListingDetailPage() {
                   <div className="flex justify-between items-baseline mb-2">
                     <CardTitle className="text-4xl font-black flex items-baseline gap-1 tracking-tighter">
                       {formatPrice(listing.price)}
-                      {listing.date_type === 'range' && (
+                      {listing.price_unit !== 'fixed' && (
                         <span className="text-sm font-bold text-muted-foreground uppercase tracking-widest ml-1 opacity-60">
-                          / night
+                          / {listing.price_unit === 'two_portion' ? 'two portions' : (listing.price_unit || 'night')}
                         </span>
                       )}
                     </CardTitle>
@@ -715,7 +715,7 @@ export default function ListingDetailPage() {
                         <div className="space-y-3 text-sm">
                           {listing.date_type === 'range' ? (
                             <div className="flex justify-between text-muted-foreground">
-                              <span>{formatPrice(listing.price)} × {nights} nights</span>
+                              <span>{formatPrice(listing.price)} × {nights} {(listing.price_unit === 'two_portion' ? 'two portion' : listing.price_unit) || 'night'}s</span>
                               <span className="font-medium text-foreground">{formatPrice(listing.price * nights)}</span>
                             </div>
                           ) : (
@@ -935,7 +935,7 @@ export default function ListingDetailPage() {
                   <h2 className="text-4xl font-bold tracking-tight flex items-center gap-3">
                     <div className="flex items-center gap-1">
                       <Star className={`h-4 w-4 ${listing.rating > 0 ? 'fill-yellow-400 text-yellow-400' : 'text-muted-foreground'}`} />
-                      <span className="font-bold">{listing.rating > 0 ? listing.rating.toFixed(1) : 'New'}</span>
+                      <span className="font-bold">{Number(listing.rating) > 0 ? Number(listing.rating).toFixed(1) : 'New'}</span>
                     </div>
                     <div className="h-4 w-[1px] bg-muted-foreground/30" />
                     {totalReviewsCount} reviews

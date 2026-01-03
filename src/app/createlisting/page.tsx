@@ -26,6 +26,7 @@ const listingSchema = z.object({
   country: z.string().min(2, 'Country is required'),
   amenities: z.array(z.string()).optional(),
   businessId: z.string().min(1, 'Please select a business'),
+  priceUnit: z.string().min(1, 'Please select a price unit'),
 });
 
 type ListingFormData = z.infer<typeof listingSchema>;
@@ -50,6 +51,7 @@ export default function CreateListingPage() {
       subcategoryId: '',
       amenities: [],
       businessId: '',
+      priceUnit: 'night',
     },
   });
 
@@ -101,6 +103,7 @@ export default function CreateListingPage() {
       formData.append("description", data.description);
       formData.append("price", data.price.toString());
       formData.append("currency", "USD");
+      formData.append("price_unit", data.priceUnit);
       formData.append("address", data.address);
       formData.append("city", data.city);
       formData.append("country", data.country);
@@ -211,9 +214,39 @@ export default function CreateListingPage() {
                   {/* Keep type for schema but hide it if we're using categoryId now */}
                 </div>
                 <div>
-                  <Label htmlFor="price">Price (per night/event)</Label>
-                  <Controller name="price" control={control} render={({ field }) => <Input id="price" type="number" {...field} onChange={e => field.onChange(parseFloat(e.target.value))} />} />
+                  <Label htmlFor="price">Price</Label>
+                  <div className="flex gap-2">
+                    <Controller name="price" control={control} render={({ field }) => (
+                      <Input
+                        id="price"
+                        type="number"
+                        className="flex-1"
+                        placeholder="0.00"
+                        {...field}
+                        onChange={e => field.onChange(parseFloat(e.target.value))}
+                      />
+                    )} />
+                    <Controller name="priceUnit" control={control} render={({ field }) => (
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <SelectTrigger className="w-[180px]">
+                          <SelectValue placeholder="Unit" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="night">/ Night</SelectItem>
+                          <SelectItem value="day">/ Day</SelectItem>
+                          <SelectItem value="tour">/ Tour</SelectItem>
+                          <SelectItem value="person">/ Person</SelectItem>
+                          <SelectItem value="portion">/ Portion</SelectItem>
+                          <SelectItem value="two_portion">/ Two Portion</SelectItem>
+                          <SelectItem value="item">/ Item</SelectItem>
+                          <SelectItem value="hour">/ Hour</SelectItem>
+                          <SelectItem value="fixed">Fixed</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    )} />
+                  </div>
                   {errors.price && <p className="text-red-500 text-sm mt-1">{errors.price.message}</p>}
+                  {errors.priceUnit && <p className="text-red-500 text-sm mt-1">{errors.priceUnit.message}</p>}
                 </div>
               </div>
               <div className="pt-2">

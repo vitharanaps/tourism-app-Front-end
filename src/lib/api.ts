@@ -296,9 +296,9 @@ export const api = {
   },
 
   // Home - Featured Listings
-getHomeFeaturedListings: async () => {
-  return fetchClient("/api/listings/home/featured");
-},
+  getHomeFeaturedListings: async () => {
+    return fetchClient("/api/listings/home/featured");
+  },
 
   // Booking & Offer Actions
   cancelOffer: async (offerId: string | number) => {
@@ -350,6 +350,7 @@ getHomeFeaturedListings: async () => {
     date_type?: 'range' | 'single' | 'none';
     has_booking_flow?: boolean;
     parent_id?: number | null;
+    price_unit?: string;
   }) => {
     return fetchClient("/api/categories/admin", {
       method: "POST",
@@ -368,6 +369,7 @@ getHomeFeaturedListings: async () => {
     date_type?: 'range' | 'single' | 'none';
     has_booking_flow?: boolean;
     parent_id?: number | null;
+    price_unit?: string;
   }) => {
     return fetchClient(`/api/categories/admin/${id}`, {
       method: "PUT",

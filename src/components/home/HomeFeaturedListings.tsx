@@ -24,6 +24,7 @@ function mapFeaturedListing(listing: any) {
     reviewCount: listing.review_count || 0,
     price: listing.price,
     vendor: listing.business_name,
+    priceUnit: listing.price_unit,
   };
 }
 
@@ -139,7 +140,7 @@ export default function HomeFeaturedListings() {
                     <span className="text-lg font-bold text-gray-900 dark:text-white">
                       {formatPrice(listing.price)}
                     </span>
-                    <span className="text-sm text-gray-600"> /night</span>
+                    <span className="text-sm text-gray-600"> / {listing.priceUnit === 'two_portion' ? 'two portions' : listing.priceUnit || 'night'}</span>
                   </div>
                 </div>
 

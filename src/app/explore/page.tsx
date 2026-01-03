@@ -108,7 +108,8 @@ export default function ExplorePage() {
     updatedAt: new Date(data.updated_at || data.created_at),
     vendor: {
       businessName: data.business_name
-    }
+    },
+    price_unit: data.price_unit
   });
 
   const fetchFilteredListings = useCallback(async (page: number, append: boolean = false) => {

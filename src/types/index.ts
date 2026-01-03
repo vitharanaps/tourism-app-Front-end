@@ -39,6 +39,7 @@ export interface Category {
   amenities?: string[];
   date_type?: 'range' | 'single' | 'none';
   has_booking_flow?: boolean;
+  price_unit?: string;
 }
 
 export interface Listing {
@@ -79,6 +80,7 @@ export interface Listing {
   updatedAt: Date
   viewsCount?: number;
   bookingCount?: number;
+  price_unit?: string;
 }
 
 export interface Booking {

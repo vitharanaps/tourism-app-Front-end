@@ -125,7 +125,11 @@ export default function ListingCard({ listing }: ListingCardProps) {
                 <span className="text-xl sm:text-2xl font-bold text-primary">
                   {formatPrice(listing.price)}
                 </span>
-                <span className="text-xs sm:text-sm text-muted-foreground font-medium">/night</span>
+                {listing.price_unit !== 'fixed' && (
+                  <span className="text-xs sm:text-sm text-muted-foreground font-medium">
+                    / {listing.price_unit === 'two_portion' ? 'two portions' : listing.price_unit || 'night'}
+                  </span>
+                )}
               </div>
             </div>
           </div>

@@ -48,6 +48,7 @@ interface Category {
     date_type: 'range' | 'single' | 'none';
     has_booking_flow: boolean;
     parent_id: number | null;
+    price_unit: string | null;
     created_at: string;
     updated_at: string;
 }
@@ -196,6 +197,7 @@ export function CategoryManager() {
         setNewAmenity('');
         setDateType('range');
         setHasBookingFlow(true);
+        setParentId(null);
         setParentId(null);
     };
 

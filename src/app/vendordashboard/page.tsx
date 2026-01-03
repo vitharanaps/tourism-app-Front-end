@@ -68,6 +68,7 @@ export default function VendorDashboard() {
   const [type, setType] = useState<'hotel' | 'restaurant' | 'vehicle' | 'activity'>('vehicle')
   const [price, setPrice] = useState<number>(0)
   const [currency, setCurrency] = useState('LKR')
+  const [priceUnit, setPriceUnit] = useState('night')
   const [description, setDescription] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -315,6 +316,7 @@ export default function VendorDashboard() {
       formData.append("type", type);
       formData.append("price", price.toString());
       formData.append("currency", currency);
+      formData.append("price_unit", priceUnit);
 
 
 
@@ -356,6 +358,7 @@ export default function VendorDashboard() {
     setType(listing.type);
     setPrice(listing.price);
     setCurrency(listing.currency);
+    setPriceUnit(listing.price_unit || 'night');
     setDescription(listing.description);
     setAddress(listing.location?.address || "");
     setCity(listing.location?.city || "");
@@ -387,6 +390,7 @@ export default function VendorDashboard() {
       formData.append("type", type);
       formData.append("price", price.toString());
       formData.append("currency", currency);
+      formData.append("price_unit", priceUnit);
 
 
 
@@ -806,7 +810,9 @@ export default function VendorDashboard() {
                         </div>
                         <div className="text-right">
                           <p className="text-xl font-black text-blue-600">{formatPrice(listing.price)}</p>
-                          <p className="text-[10px] text-muted-foreground">per unit</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            / {listing.price_unit === 'two_portion' ? 'two portions' : (listing.price_unit || 'night')}
+                          </p>
                         </div>
                       </div>
                       <div className="grid grid-cols-2 gap-2 mt-4">
@@ -1234,7 +1240,7 @@ export default function VendorDashboard() {
       </div >
 
       <Dialog open={showNewListingModal} onOpenChange={setShowNewListingModal}>
-        <DialogContent className="max-w-2xl rounded-3xl">
+        <DialogContent className="max-w-2xl rounded-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="text-2xl font-bold">New Property Listing</DialogTitle><DialogDescription>Detail your vehicle, hotel, or activity for travelers.</DialogDescription></DialogHeader>
           <form onSubmit={handleCreateListing} className="space-y-5 mt-4">
             {error && <p className="text-xs font-bold text-red-500 bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
@@ -1277,12 +1283,30 @@ export default function VendorDashboard() {
             </div>
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Base Price</Label><Input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} required /></div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Unit</Label>
+                <select
+                  value={priceUnit}
+                  onChange={e => setPriceUnit(e.target.value)}
+                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                >
+                  <option value="night">/ Night</option>
+                  <option value="day">/ Day</option>
+                  <option value="tour">/ Tour</option>
+                  <option value="person">/ Person</option>
+                  <option value="portion">/ Portion</option>
+                  <option value="two_portion">/ Two Portion</option>
+                  <option value="item">/ Item</option>
+                  <option value="hour">/ Hour</option>
+                  <option value="fixed">Fixed</option>
+                </select>
+              </div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Currency</Label><Input value={currency} onChange={e => setCurrency(e.target.value)} /></div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
             </div>
             <div className="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 flex items-center gap-3">
               <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-map-pin"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-map-pin"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
               </div>
               <p className="text-[10px] md:text-xs font-medium text-blue-700 leading-tight">
                 Location data (Address, City) will be automatically pulled from your business profile: <span className="font-bold">{selectedBusiness?.name}</span>.
@@ -1296,7 +1320,7 @@ export default function VendorDashboard() {
       </Dialog>
 
       <Dialog open={showEditModal} onOpenChange={setShowEditModal}>
-        <DialogContent className="max-w-2xl rounded-3xl">
+        <DialogContent className="max-w-2xl rounded-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="text-2xl font-bold">Edit Property Listing</DialogTitle><DialogDescription>Update your vehicle, hotel, or activity details for travelers.</DialogDescription></DialogHeader>
           <form onSubmit={handleUpdateListing} className="space-y-5 mt-4">
             {error && <p className="text-xs font-bold text-red-500 bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
@@ -1341,13 +1365,31 @@ export default function VendorDashboard() {
 
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Base Price</Label><Input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} required /></div>
+              <div className="space-y-2">
+                <Label className="text-xs font-bold uppercase tracking-wider">Unit</Label>
+                <select
+                  value={priceUnit}
+                  onChange={e => setPriceUnit(e.target.value)}
+                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                >
+                  <option value="night">/ Night</option>
+                  <option value="day">/ Day</option>
+                  <option value="tour">/ Tour</option>
+                  <option value="person">/ Person</option>
+                  <option value="portion">/ Portion</option>
+                  <option value="two_portion">/ Two Portion</option>
+                  <option value="item">/ Item</option>
+                  <option value="hour">/ Hour</option>
+                  <option value="fixed">Fixed</option>
+                </select>
+              </div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Currency</Label><Input value={currency} onChange={e => setCurrency(e.target.value)} /></div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
             </div>
 
             <div className="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 flex items-center gap-3">
               <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-map-pin"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="lucide lucide-map-pin"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /><circle cx="12" cy="10" r="3" /></svg>
               </div>
               <p className="text-[10px] md:text-xs font-medium text-blue-700 leading-tight">
                 Location data (Address, City) will be automatically pulled from your business profile: <span className="font-bold">{selectedBusiness?.name}</span>.

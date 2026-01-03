@@ -295,6 +295,11 @@ export const api = {
     });
   },
 
+  // Home - Featured Listings
+getHomeFeaturedListings: async () => {
+  return fetchClient("/api/listings/home/featured");
+},
+
   // Booking & Offer Actions
   cancelOffer: async (offerId: string | number) => {
     return fetchClient(`/api/bookingFlow/offers/${offerId}/cancel`, {

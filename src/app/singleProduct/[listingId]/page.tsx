@@ -433,8 +433,8 @@ export default function ListingDetailPage() {
                       {listing.type}
                     </Badge>
                     <div className="flex items-center gap-1 text-yellow-500 bg-yellow-50 px-3 py-1 rounded-full text-xs font-bold border border-yellow-100 dark:bg-yellow-900/20 dark:border-yellow-900/30">
-                      <Star className={`h-3.5 w-3.5 ${listing.rating > 0 ? 'fill-current' : ''}`} />
-                      {listing.rating > 0 ? `${listing.rating.toFixed(1)} (${listing.reviewCount} reviews)` : 'New'}
+                      <Star className={`h-3.5 w-3.5 ${listing?.rating > 0 ? 'fill-current' : ''}`} />
+                      {listing?.rating > 0 ? `${listing?.rating?.toFixed(1)} (${listing.reviewCount} reviews)` : 'New'}
                     </div>
                   </div>
 

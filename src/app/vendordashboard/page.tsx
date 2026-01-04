@@ -65,7 +65,7 @@ export default function VendorDashboard() {
   }, [tabParam])
   const [showNewListingModal, setShowNewListingModal] = useState(false)
   const [title, setTitle] = useState('')
-  const [type, setType] = useState<'hotel' | 'restaurant' | 'vehicle' | 'activity'>('vehicle')
+  const [type, setType] = useState<'hotel' | 'restaurant' | 'vehicle' | 'activity' | 'tour'>('vehicle')
   const [price, setPrice] = useState<number>(0)
   const [currency, setCurrency] = useState('LKR')
   const [priceUnit, setPriceUnit] = useState('night')
@@ -305,6 +305,13 @@ export default function VendorDashboard() {
     }
   }
 
+  // Tour specific state
+  const [tourStartLocation, setTourStartLocation] = useState("");
+  const [tourEndLocation, setTourEndLocation] = useState("");
+  const [tourStartDate, setTourStartDate] = useState("");
+  const [tourEndDate, setTourEndDate] = useState("");
+  const [tourCapacity, setTourCapacity] = useState<number>(0);
+
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
@@ -318,11 +325,16 @@ export default function VendorDashboard() {
       formData.append("currency", currency);
       formData.append("price_unit", priceUnit);
 
-
+      // Tour fields
+      if (type === 'tour') {
+        formData.append("tour_start_location", tourStartLocation);
+        formData.append("tour_end_location", tourEndLocation);
+        formData.append("tour_start_date", tourStartDate);
+        formData.append("tour_end_date", tourEndDate);
+        formData.append("tour_capacity", tourCapacity.toString());
+      }
 
       // Location details are inherited from business profile
-
-
 
       formData.append("lat", "0");
       formData.append("lng", "0");
@@ -335,13 +347,7 @@ export default function VendorDashboard() {
 
       await api.createVendorListing(formData);
       setShowNewListingModal(false);
-      setTitle("");
-      setDescription("");
-      setPrice(0);
-      setImageFiles([]);
-      setAddress("");
-      setCity("");
-      setAmenities("");
+      resetForm();
       toast.success("Listing created successfully!");
       fetchVendorListings();
     } catch (err: any) {
@@ -350,6 +356,21 @@ export default function VendorDashboard() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  const resetForm = () => {
+    setTitle("");
+    setDescription("");
+    setPrice(0);
+    setImageFiles([]);
+    setAddress("");
+    setCity("");
+    setAmenities("");
+    setTourStartLocation("");
+    setTourEndLocation("");
+    setTourStartDate("");
+    setTourEndDate("");
+    setTourCapacity(0);
   }
 
   const handleOpenEditModal = (listing: any) => {
@@ -366,6 +387,13 @@ export default function VendorDashboard() {
     setAmenities(listing.amenities?.join(", ") || "");
     setCategoryId(listing.category_id?.toString() || "");
     setSubcategoryId(listing.subcategory_id?.toString() || "");
+
+    // Populate tour fields if available
+    setTourStartLocation(listing.tour_start_location || "");
+    setTourEndLocation(listing.tour_end_location || "");
+    setTourStartDate(listing.tour_start_date ? new Date(listing.tour_start_date).toISOString().slice(0, 16) : "");
+    setTourEndDate(listing.tour_end_date ? new Date(listing.tour_end_date).toISOString().slice(0, 16) : "");
+    setTourCapacity(listing.tour_capacity || 0);
 
     // Update subcategories list for the select
     if (listing.category_id) {
@@ -393,6 +421,15 @@ export default function VendorDashboard() {
       formData.append("price_unit", priceUnit);
 
 
+
+      // Tour fields
+      if (type === 'tour') {
+        formData.append("tour_start_location", tourStartLocation);
+        formData.append("tour_end_location", tourEndLocation);
+        formData.append("tour_start_date", tourStartDate);
+        formData.append("tour_end_date", tourEndDate);
+        formData.append("tour_capacity", tourCapacity.toString());
+      }
 
       formData.append("lat", editingListing.location?.coordinates?.lat?.toString() || "0");
       formData.append("lng", editingListing.location?.coordinates?.lng?.toString() || "0");
@@ -678,6 +715,7 @@ export default function VendorDashboard() {
           <TabsList className="bg-white dark:bg-gray-900 border p-1 rounded-xl h-auto flex-wrap">
             <TabsTrigger value="overview" className="rounded-lg data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600">Overview</TabsTrigger>
             <TabsTrigger value="listings" className="rounded-lg data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600">Listings</TabsTrigger>
+            <TabsTrigger value="tours" className="rounded-lg data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600">Tours Specific Seat Booking</TabsTrigger>
             <TabsTrigger value="offers" className="rounded-lg data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600">Offers</TabsTrigger>
             <TabsTrigger value="bookings" className="rounded-lg data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600">Bookings</TabsTrigger>
             <TabsTrigger value="messages" className="rounded-lg data-[state=active]:bg-blue-50 data-[state=active]:text-blue-600">Messages</TabsTrigger>
@@ -812,6 +850,95 @@ export default function VendorDashboard() {
                           <p className="text-xl font-black text-blue-600">{formatPrice(listing.price)}</p>
                           <p className="text-[10px] text-muted-foreground">
                             / {listing.price_unit === 'two_portion' ? 'two portions' : (listing.price_unit || 'night')}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 mt-4">
+                        <Button variant="outline" size="sm" className="rounded-lg h-9" onClick={() => handleOpenEditModal(listing)}>
+                          <Edit className="h-3 w-3 mr-2" /> Edit
+                        </Button>
+                        <Button variant="outline" size="sm" className="rounded-lg h-9 text-red-600 hover:bg-red-50 hover:text-red-700" onClick={() => handleDeleteListing(listing.id)}>
+                          <Trash2 className="h-3 w-3 mr-2" /> Delete
+                        </Button>
+                      </div>
+                      <div className="mt-2 text-center">
+                        <Button variant="ghost" size="sm" className="w-full text-xs h-8" asChild>
+                          <Link href={`/singleProduct/${listing.id}`}>
+                            <Eye className="h-3 w-3 mr-1" /> View Listing
+                          </Link>
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="tours" className="space-y-6">
+            <div className="flex justify-between items-center">
+              <div>
+                <h2 className="text-2xl font-bold">Your Tours</h2>
+                <p className="text-sm text-muted-foreground">{listings.filter(l => l.type === 'tour').length} tours managed</p>
+              </div>
+              <Button onClick={() => { setType('tour'); setPriceUnit('tour'); setShowNewListingModal(true); }} className="bg-blue-600 hover:bg-blue-700">
+                <Plus className="h-4 w-4 mr-2" />
+                Add New Tour
+              </Button>
+            </div>
+            {loadingListings ? (
+              <div className="flex justify-center py-12">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : listings.filter(l => l.type === 'tour').length === 0 ? (
+              <Card className="border-dashed border-2 bg-muted/20">
+                <CardContent className="p-12 text-center">
+                  <MapPin className="h-12 w-12 text-muted-foreground mx-auto mb-4 opacity-30" />
+                  <p className="text-lg font-medium">No tours found</p>
+                  <p className="text-muted-foreground text-sm">Create your first tour package to start booking passengers.</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {listings.filter(l => l.type === 'tour').map((listing) => (
+                  <Card key={listing.id} className={`overflow-hidden border-none shadow-sm hover:shadow-lg transition-all ${!listing.is_active ? 'opacity-75 grayscale-[0.2]' : ''}`}>
+                    <div className="relative h-48 group">
+                      {listing.images && listing.images[0] ? (
+                        <img src={listing.images[0]} alt={listing.title} className="w-full h-full object-cover transition-transform group-hover:scale-105" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center bg-muted">
+                          <Plus className="h-8 w-8 text-muted-foreground opacity-20" />
+                        </div>
+                      )}
+                      <div className="absolute top-3 right-3 flex gap-2">
+                        <Badge className={`${listing.is_active ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-gray-500 hover:bg-gray-600'} text-white border-0 shadow-sm`}>
+                          {listing.is_active ? 'Active' : 'Inactive'}
+                        </Badge>
+                      </div>
+                      <Badge variant="secondary" className="absolute top-3 left-3 capitalize backdrop-blur-sm bg-white/80 dark:bg-black/80">Tour</Badge>
+                    </div>
+                    <CardContent className="p-5">
+                      <h3 className="font-bold text-lg truncate leading-tight mb-1">{listing.title}</h3>
+                      <div className="flex items-center text-xs text-muted-foreground mb-4">
+                        <MapPin className="h-3 w-3 mr-1" />
+                        {listing.location?.city}, {listing.location?.country}
+                      </div>
+
+                      <div className="flex items-center justify-between pt-4 border-t">
+                        <div className="flex flex-col">
+                          <span className="text-[10px] text-muted-foreground uppercase font-bold">Status Controls</span>
+                          <button
+                            onClick={() => handleToggleStatus(listing.id, !!listing.is_active)}
+                            className={`flex items-center gap-2 mt-1 px-3 py-1 rounded-full text-xs font-bold transition-colors ${listing.is_active ? 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100' : 'bg-orange-50 text-orange-600 hover:bg-orange-100'}`}
+                          >
+                            <div className={`h-1.5 w-1.5 rounded-full ${listing.is_active ? 'bg-emerald-500' : 'bg-orange-500'}`} />
+                            {listing.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-xl font-black text-blue-600">{formatPrice(listing.price)}</p>
+                          <p className="text-[10px] text-muted-foreground">
+                            / {listing.price_unit === 'two_portion' ? 'two portions' : (listing.price_unit || 'tour')}
                           </p>
                         </div>
                       </div>
@@ -1244,65 +1371,108 @@ export default function VendorDashboard() {
           <DialogHeader><DialogTitle className="text-2xl font-bold">New Property Listing</DialogTitle><DialogDescription>Detail your vehicle, hotel, or activity for travelers.</DialogDescription></DialogHeader>
           <form onSubmit={handleCreateListing} className="space-y-5 mt-4">
             {error && <p className="text-xs font-bold text-red-500 bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label>
-                <Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Category</Label>
-                <select
-                  value={categoryId}
-                  onChange={e => handleDashboardCategoryChange(e.target.value)}
-                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
-                  required
-                >
-                  <option value="">Select Category</option>
-                  {categories.filter(c => !c.parent_id).map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
-                  ))}
-                </select>
-              </div>
+
+            {/* Property Title - Always visible */}
+            <div className="space-y-2">
+              <Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label>
+              <Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Sub-category (Optional)</Label>
-                <select
-                  value={subcategoryId}
-                  onChange={e => setSubcategoryId(e.target.value)}
-                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
-                  disabled={dashboardSubCategories.length === 0}
-                >
-                  <option value="">{dashboardSubCategories.length === 0 ? "No sub-categories" : "Select Sub-category"}</option>
-                  {dashboardSubCategories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
-                  ))}
-                </select>
+
+            {/* Category and Subcategory - Hidden for Tours */}
+            {type !== 'tour' && (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Category</Label>
+                    <select
+                      value={categoryId}
+                      onChange={e => handleDashboardCategoryChange(e.target.value)}
+                      className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                      required
+                    >
+                      <option value="">Select Category</option>
+                      {categories.filter(c => !c.parent_id).map(cat => (
+                        <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Sub-category (Optional)</Label>
+                    <select
+                      value={subcategoryId}
+                      onChange={e => setSubcategoryId(e.target.value)}
+                      className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                      disabled={dashboardSubCategories.length === 0}
+                    >
+                      <option value="">{dashboardSubCategories.length === 0 ? "No sub-categories" : "Select Sub-category"}</option>
+                      {dashboardSubCategories.map(cat => (
+                        <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="hidden"></div>
+                </div>
+              </>
+            )}
+
+            {/* Tour Specific Fields for Create Modal */}
+            {type === 'tour' && (
+              <div className="space-y-4 border p-4 rounded-xl bg-muted/20">
+                <h3 className="font-semibold text-sm">Tour Details</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Start Location</Label>
+                    <Input value={tourStartLocation} onChange={e => setTourStartLocation(e.target.value)} placeholder="e.g. Hotel Pickup" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">End Location</Label>
+                    <Input value={tourEndLocation} onChange={e => setTourEndLocation(e.target.value)} placeholder="e.g. Beach Dropoff" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Start Date & Time</Label>
+                    <Input type="datetime-local" value={tourStartDate} onChange={e => setTourStartDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">End Date & Time</Label>
+                    <Input type="datetime-local" value={tourEndDate} onChange={e => setTourEndDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-2 col-span-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Total Seat Capacity</Label>
+                    <Input type="number" min="1" value={tourCapacity} onChange={e => setTourCapacity(parseInt(e.target.value))} />
+                  </div>
+                </div>
               </div>
-              <div className="hidden"></div>
-            </div>
+            )}
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Base Price</Label><Input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} required /></div>
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Unit</Label>
-                <select
-                  value={priceUnit}
-                  onChange={e => setPriceUnit(e.target.value)}
-                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
-                >
-                  <option value="night">/ Night</option>
-                  <option value="day">/ Day</option>
-                  <option value="tour">/ Tour</option>
-                  <option value="person">/ Person</option>
-                  <option value="portion">/ Portion</option>
-                  <option value="two_portion">/ Two Portion</option>
-                  <option value="item">/ Item</option>
-                  <option value="hour">/ Hour</option>
-                  <option value="fixed">Fixed</option>
-                </select>
-              </div>
+              {/* Price Unit - Hidden for Tours (defaults to 'person') */}
+              {type !== 'tour' && (
+                <div className="space-y-2">
+                  <Label className="text-xs font-bold uppercase tracking-wider">Unit</Label>
+                  <select
+                    value={priceUnit}
+                    onChange={e => setPriceUnit(e.target.value)}
+                    className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                  >
+                    <option value="night">/ Night</option>
+                    <option value="day">/ Day</option>
+                    <option value="tour">/ Tour</option>
+                    <option value="person">/ Person</option>
+                    <option value="portion">/ Portion</option>
+                    <option value="two_portion">/ Two Portion</option>
+                    <option value="item">/ Item</option>
+                    <option value="hour">/ Hour</option>
+                    <option value="fixed">Fixed</option>
+                  </select>
+                </div>
+              )}
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Currency</Label><Input value={currency} onChange={e => setCurrency(e.target.value)} /></div>
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
+              {/* Amenities - Hidden for Tours */}
+              {type !== 'tour' && (
+                <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
+              )}
             </div>
             <div className="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 flex items-center gap-3">
               <div className="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center shrink-0 text-blue-600">
@@ -1325,43 +1495,73 @@ export default function VendorDashboard() {
           <form onSubmit={handleUpdateListing} className="space-y-5 mt-4">
             {error && <p className="text-xs font-bold text-red-500 bg-red-50 p-3 rounded-lg border border-red-100">{error}</p>}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Property Title</Label>
-                <Input value={title} onChange={e => setTitle(e.target.value)} required placeholder="Scenic Ella Railway Tour" />
+            {/* Category and Subcategory - Hidden for Tours */}
+            {type !== 'tour' && (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Category</Label>
+                    <select
+                      value={categoryId}
+                      onChange={e => handleDashboardCategoryChange(e.target.value)}
+                      className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                      required
+                    >
+                      <option value="">Select Category</option>
+                      {categories.filter(c => !c.parent_id).map(cat => (
+                        <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Sub-category (Optional)</Label>
+                    <select
+                      value={subcategoryId}
+                      onChange={e => setSubcategoryId(e.target.value)}
+                      className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
+                      disabled={dashboardSubCategories.length === 0}
+                    >
+                      <option value="">{dashboardSubCategories.length === 0 ? "No sub-categories" : "Select Sub-category"}</option>
+                      {dashboardSubCategories.map(cat => (
+                        <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="hidden"></div>
+                </div>
+              </>
+            )}
+
+            {/* Tour Specific Fields for Edit Modal */}
+            {type === 'tour' && (
+              <div className="space-y-4 border p-4 rounded-xl bg-muted/20">
+                <h3 className="font-semibold text-sm">Tour Details</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Start Location</Label>
+                    <Input value={tourStartLocation} onChange={e => setTourStartLocation(e.target.value)} placeholder="e.g. Hotel Pickup" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">End Location</Label>
+                    <Input value={tourEndLocation} onChange={e => setTourEndLocation(e.target.value)} placeholder="e.g. Beach Dropoff" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Start Date & Time</Label>
+                    <Input type="datetime-local" value={tourStartDate} onChange={e => setTourStartDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">End Date & Time</Label>
+                    <Input type="datetime-local" value={tourEndDate} onChange={e => setTourEndDate(e.target.value)} />
+                  </div>
+                  <div className="space-y-2 col-span-2">
+                    <Label className="text-xs font-bold uppercase tracking-wider">Total Seat Capacity</Label>
+                    <Input type="number" min="1" value={tourCapacity} onChange={e => setTourCapacity(parseInt(e.target.value))} />
+                  </div>
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Category</Label>
-                <select
-                  value={categoryId}
-                  onChange={e => handleDashboardCategoryChange(e.target.value)}
-                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
-                  required
-                >
-                  <option value="">Select Category</option>
-                  {categories.filter(c => !c.parent_id).map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label className="text-xs font-bold uppercase tracking-wider">Sub-category (Optional)</Label>
-                <select
-                  value={subcategoryId}
-                  onChange={e => setSubcategoryId(e.target.value)}
-                  className="w-full h-10 px-3 bg-white dark:bg-gray-900 border-2 rounded-xl text-sm font-medium focus:border-blue-500 transition-all outline-none"
-                  disabled={dashboardSubCategories.length === 0}
-                >
-                  <option value="">{dashboardSubCategories.length === 0 ? "No sub-categories" : "Select Sub-category"}</option>
-                  {dashboardSubCategories.map(cat => (
-                    <option key={cat.id} value={cat.id}>{cat.icon} {cat.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="hidden"></div>
-            </div>
+            )}
 
             <div className="grid grid-cols-3 gap-4">
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Base Price</Label><Input type="number" value={price} onChange={e => setPrice(Number(e.target.value))} required /></div>
@@ -1384,7 +1584,10 @@ export default function VendorDashboard() {
                 </select>
               </div>
               <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Currency</Label><Input value={currency} onChange={e => setCurrency(e.target.value)} /></div>
-              <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
+              {/* Amenities - Hidden for Tours */}
+              {type !== 'tour' && (
+                <div className="space-y-2"><Label className="text-xs font-bold uppercase tracking-wider">Amenities</Label><Input value={amenities} onChange={e => setAmenities(e.target.value)} placeholder="WiFi, AC, Bed..." /></div>
+              )}
             </div>
 
             <div className="p-3 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border border-blue-100 flex items-center gap-3">

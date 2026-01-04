@@ -36,6 +36,7 @@ export default function ListingCard({ listing }: ListingCardProps) {
       case 'activity': return 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300';
       case 'restaurant': return 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300';
       case 'vehicle': return 'bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300';
+      case 'tour': return 'bg-teal-100 text-teal-800 dark:bg-teal-900/50 dark:text-teal-300';
       default: return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300';
     }
   };
@@ -67,6 +68,11 @@ export default function ListingCard({ listing }: ListingCardProps) {
         <Badge className={`absolute top-2 left-2 sm:top-3 sm:left-3 ${getTypeColor(listing.type)} capitalize shadow-sm border-0 text-xs sm:text-sm font-semibold`}>
           {listing.type}
         </Badge>
+        {listing.type === 'tour' && listing.tour_capacity && (
+          <Badge className="absolute bottom-2 right-2 sm:bottom-3 sm:right-3 bg-white/95 dark:bg-gray-800/95 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 shadow-md text-xs font-bold backdrop-blur-sm">
+            {Math.max(0, (listing.tour_capacity || 0) - (listing.booked_seats || 0))} seats left
+          </Badge>
+        )}
       </div>
 
       <CardHeader className="pb-3 space-y-2 px-4 sm:px-6 pt-4">

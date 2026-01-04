@@ -48,7 +48,7 @@ export interface Listing {
   vendor?: Partial<Vendor>
   title: string
   description: string
-  type: 'hotel' | 'restaurant' | 'vehicle' | 'activity'
+  type: 'hotel' | 'restaurant' | 'vehicle' | 'activity' | 'tour'
   price: number
   currency: string
   images: string[]
@@ -81,6 +81,13 @@ export interface Listing {
   viewsCount?: number;
   bookingCount?: number;
   price_unit?: string;
+  // Tour-specific fields
+  tour_start_location?: string;
+  tour_end_location?: string;
+  tour_start_date?: string;
+  tour_end_date?: string;
+  tour_capacity?: number;
+  booked_seats?: number;
 }
 
 export interface Booking {

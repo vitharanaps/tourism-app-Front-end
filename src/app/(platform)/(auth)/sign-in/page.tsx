@@ -2,7 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { FcGoogle } from "react-icons/fc";
 import { Sun, Moon } from "lucide-react";
@@ -11,6 +11,10 @@ import { useTheme } from "next-themes";
 export default function SignInPage() {
   const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirect = searchParams.get("redirect") || "/";
+  const role = searchParams.get("role") || "user";
+
   const { theme, setTheme } = useTheme();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,11 +30,11 @@ export default function SignInPage() {
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (data.user) router.push("/");
+        if (data.user) router.push(redirect);
       } catch { }
     };
     checkUser();
-  }, [router]);
+  }, [router, redirect]);
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,7 +51,7 @@ export default function SignInPage() {
         const data = await res.json().catch(() => null);
         throw new Error(data?.message || "Invalid credentials");
       }
-      router.push("/");
+      router.push(redirect);
     } catch (err: any) {
       setError(err.message || "Sign in failed");
     } finally {
@@ -58,8 +62,12 @@ export default function SignInPage() {
   const handleGoogle = () => {
     setError(null);
     setLoadingGoogle(true);
-    window.location.href = `${API_URL}/auth/google`;
+    const params = new URLSearchParams();
+    if (role) params.append("role", role);
+    if (redirect) params.append("redirect", redirect);
+    window.location.href = `${API_URL}/auth/google?${params.toString()}`;
   };
+
 
   return (
     <div className="flex min-h-screen bg-gray-50 dark:bg-gray-950 transition-colors">
@@ -181,11 +189,12 @@ export default function SignInPage() {
           <div className="border-t border-gray-200 dark:border-gray-800 pt-4 text-center text-sm text-gray-600 dark:text-gray-400">
             Don’t have an account?{" "}
             <a
-              href="/sign-up"
+              href={`/sign-up?role=${role}&redirect=${encodeURIComponent(redirect)}`}
               className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
             >
               Create a free account
             </a>
+
           </div>
         </div>
       </motion.div>

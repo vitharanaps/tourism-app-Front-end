@@ -55,6 +55,7 @@ type AuthContextType = {
     name: string,
     role: UserRole
   ) => Promise<void>;
+  upgradeToVendor: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -79,11 +80,17 @@ export const AuthProvider = ({
         const backendUser: BackendUser | null = data.user;
 
         if (backendUser) {
+          // Normalize role for frontend
+          let normalizedRole = backendUser.role as UserRole;
+          if ((backendUser.role as string).toLowerCase() === 'businessowner') {
+            normalizedRole = 'businessOwner';
+          }
+
           const mapped: User = {
             id: String(backendUser.id),
             email: backendUser.email,
             name: backendUser.name,
-            role: backendUser.role,
+            role: normalizedRole,
             avatar: backendUser.avatar_url,
             phone: backendUser.phone || "",
             address: backendUser.address || "",
@@ -125,6 +132,24 @@ export const AuthProvider = ({
     }
   };
 
+  const upgradeToVendor = async () => {
+    try {
+      const res = await fetch(`${API_URL}/api/user/upgrade-to-vendor`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (res.ok) {
+        await fetchUser();
+      } else {
+        const data = await res.json();
+        throw new Error(data.message || "Failed to upgrade");
+      }
+    } catch (e) {
+      console.error(e);
+      throw e;
+    }
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -133,6 +158,7 @@ export const AuthProvider = ({
         loginWithGoogle,
         logout,
         refreshUser: fetchUser, // Exposed
+        upgradeToVendor,
       }}
     >
       {children}

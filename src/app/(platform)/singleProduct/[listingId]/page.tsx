@@ -29,7 +29,8 @@ import {
   Send,
   Shield,
   BadgeCheck,
-  Gem
+  Gem,
+  AlertTriangle
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -43,8 +44,10 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useSocket } from "@/contexts/SocketContext";
 import { formatPrice } from "@/lib/utils";
 import PageHeader from "@/components/common/PageHeader";
+import { BusinessBadge } from "@/components/common/BusinessBadge";
 import { useParams, useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { addViewedItem } from "@/lib/viewedStorage";
 import { Listing } from "@/types";
 import Image from "next/image";
 
@@ -112,7 +115,10 @@ export default function ListingDetailPage() {
     business_description: data.business_description,
     business_city: data.business_city,
     business_phone: data.business_phone,
-    price_unit: data.price_unit
+    price_unit: data.price_unit,
+    allows_reviews_without_booking: data.allows_reviews_without_booking || false,
+    business_is_blocked: data.business_is_blocked || false,
+    business_badge: data.business_badge
   });
 
   const fetchRelated = async () => {
@@ -130,9 +136,12 @@ export default function ListingDetailPage() {
       setLoadingRelated(false);
     }
   };
-  const [guests, setGuests] = useState(2);
+  const [guests, setGuests] = useState(1);
   const [inWishlist, setInWishlist] = useState(false);
   const [messageToOwner, setMessageToOwner] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<'cash' | 'card'>('cash');
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(null);
   const [listingReviews, setListingReviews] = useState<any[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
@@ -155,10 +164,31 @@ export default function ListingDetailPage() {
       try {
         const data = await api.getListing(listingId as string);
         setListing(mapListingData(data));
+        addViewedItem({
+          id: data.id,
+          type: "listing",
+          title: data.title,
+          image: Array.isArray(data.images) ? data.images[0] : data.images,
+          price: data.price,
+          currency: data.currency,
+          city: data.city || data.address,
+        });
         fetchReviews();
-      } catch (err) {
+      } catch (err: any) {
         console.error("Failed to fetch listing", err);
-        toast.error("Failed to load listing");
+        const errorMessage = err?.message || "Failed to load listing";
+        console.error("Error details:", {
+          message: errorMessage,
+          status: err?.status,
+          listingId: listingId
+        });
+        if (errorMessage.includes("404") || errorMessage.includes("not found") || err?.status === 404) {
+          toast.error("Listing not found");
+          // Don't redirect immediately, let the component show the "not found" UI
+          setListing(null);
+        } else {
+          toast.error(errorMessage);
+        }
       } finally {
         setLoading(false);
       }
@@ -218,12 +248,13 @@ export default function ListingDetailPage() {
 
 
 
-  const handleRequestOffer = async () => {
+  const handleBookNow = async () => {
     if (!listing) return;
+    if (!user) { router.push(`/sign-in?redirect=/singleProduct/${listingId}`); return; }
 
-    // Validation based on date_type
+    // Validation
     if (listing.date_type === 'range' && (!dateRange?.from || !dateRange?.to)) {
-      toast.error("Please select a date range");
+      toast.error("Please select check-in and check-out dates");
       return;
     }
     if (listing.date_type === 'single' && !dateRange) {
@@ -231,41 +262,52 @@ export default function ListingDetailPage() {
       return;
     }
 
+    // Open confirmation modal instead of booking directly
+    setShowConfirmModal(true);
+  };
+
+  const handleConfirmBooking = async () => {
+    if (!listing) return;
     setBookingLoading(true);
     try {
-      let startDate, endDate, nightsCount = 1;
+      let startDate: string, endDate: string, nightsCount = 1;
 
-      if (listing.date_type === 'range') {
+      if (listing.date_type === 'range' && dateRange?.from && dateRange?.to) {
         startDate = dateRange.from.toISOString().split("T")[0];
         endDate = dateRange.to.toISOString().split("T")[0];
-        nightsCount = Math.ceil(
-          (dateRange.to.getTime() - dateRange.from.getTime()) /
-          (1000 * 60 * 60 * 24)
-        );
-      } else if (listing.date_type === 'single') {
+        nightsCount = Math.ceil((dateRange.to.getTime() - dateRange.from.getTime()) / (1000 * 60 * 60 * 24));
+      } else if (listing.date_type === 'single' && dateRange) {
         startDate = dateRange.toISOString().split("T")[0];
         endDate = startDate;
       } else {
-        // none
         startDate = new Date().toISOString().split("T")[0];
         endDate = startDate;
       }
 
-      await api.sendUserRequest({
+      const computedTotal = listing.date_type === 'range'
+        ? (listing.price * nightsCount)
+        : listing.price;
+
+      const booking = await api.createBooking({
         listingId: listing.id,
         startDate,
         endDate,
         guests,
         nights: nightsCount,
-        message: messageToOwner || `Interested in ${listing.title}`,
+        totalPrice: computedTotal,
+        currency: listing.currency || 'USD',
+        paymentMethod,
+        specialRequests: messageToOwner || undefined,
       });
 
-      toast.success("Request sent! Business owner will respond soon.");
+      setConfirmedBookingId(booking?.id?.toString() || null);
+      setShowConfirmModal(false);
+      toast.success("🎉 Booking confirmed! Check your dashboard for details.");
       setMessageToOwner("");
       setDateRange(undefined);
     } catch (err: any) {
-      console.error("Request error:", err);
-      toast.error(err.message || "Failed to send request");
+      console.error("Booking error:", err);
+      toast.error(err.message || "Failed to create booking. Please try again.");
     } finally {
       setBookingLoading(false);
     }
@@ -279,27 +321,35 @@ export default function ListingDetailPage() {
     }
     setSubmittingReview(true);
     try {
-      if (!selectedBookingId) {
+      // Only require booking if category doesn't allow reviews without booking
+      if (!listing?.allows_reviews_without_booking && !selectedBookingId) {
         toast.error("Please select a booking to review");
         return;
       }
-      await api.addReview({
+      const reviewData: any = {
         listingId: listing.id,
         rating: reviewRating,
         comment: reviewComment,
-        bookingId: selectedBookingId,
-      });
+      };
+
+      if (!listing?.allows_reviews_without_booking && selectedBookingId) {
+        reviewData.bookingId = selectedBookingId;
+      }
+
+      await api.addReview(reviewData);
       toast.success("Review posted successfully!");
       setReviewComment("");
       setReviewRating(5);
       // Refresh reviews and eligibility
       fetchReviews(1, reviewSortBy, false);
-      const eligible = await api.getEligibleBookings(listing.id);
-      setEligibleBookings(eligible);
-      if (eligible.length > 0) {
-        setSelectedBookingId(eligible[0].id.toString());
-      } else {
-        setSelectedBookingId("");
+      if (!listing?.allows_reviews_without_booking) {
+        const eligible = await api.getEligibleBookings(listing.id);
+        setEligibleBookings(eligible);
+        if (eligible.length > 0) {
+          setSelectedBookingId(eligible[0].id.toString());
+        } else {
+          setSelectedBookingId("");
+        }
       }
     } catch (err: any) {
       toast.error(err.message || "Failed to post review");
@@ -352,6 +402,23 @@ export default function ListingDetailPage() {
       animate={{ opacity: 1 }}
       className="bg-background min-h-screen"
     >
+      {/* Blocked Business Warning */}
+      {listing.business_is_blocked && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+          <div className="bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800 rounded-2xl p-6 mb-6">
+            <div className="flex items-start gap-4">
+              <AlertTriangle className="h-6 w-6 text-red-600 dark:text-red-400 mt-0.5 flex-shrink-0" />
+              <div>
+                <h3 className="font-bold text-red-900 dark:text-red-100 mb-2">Business Currently Blocked</h3>
+                <p className="text-sm text-red-700 dark:text-red-300">
+                  This business has been temporarily blocked by the administrator. You can view the listing, but new bookings are not available at this time.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Image Gallery */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 pb-12">
         <PageHeader title={listing.title} subtitle={listing.location.city} />
@@ -451,7 +518,7 @@ export default function ListingDetailPage() {
                       <div>
                         <div className="flex items-center gap-2">
                           <p className="font-bold text-foreground text-lg leading-none">{listing.business_name}</p>
-                          <Badge variant="secondary" className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[10px] uppercase tracking-widest font-black py-0.5 border-none">Verified</Badge>
+                          <BusinessBadge badgeType={listing.business_badge} />
                         </div>
                         <p className="text-xs text-muted-foreground mt-1 font-medium">Professional Host · Registered Business</p>
                       </div>
@@ -567,10 +634,32 @@ export default function ListingDetailPage() {
               transition={{ delay: 0.4 }}
               className="sticky top-24"
             >
+              {/* ✅ SUCCESS STATE */}
+              {confirmedBookingId ? (
+                <div className="bg-gradient-to-br from-emerald-50 to-teal-50 dark:from-emerald-900/20 dark:to-teal-900/20 border-2 border-emerald-200 dark:border-emerald-800 rounded-[2.5rem] p-8 text-center space-y-4">
+                  <div className="h-16 w-16 bg-emerald-500 rounded-full flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/30">
+                    <CheckCircle2 className="h-9 w-9 text-white" />
+                  </div>
+                  <div>
+                    <h3 className="text-2xl font-black text-emerald-800 dark:text-emerald-200 mb-1">Booking Confirmed!</h3>
+                    <p className="text-sm text-emerald-700 dark:text-emerald-300 font-medium">Booking Reference</p>
+                    <p className="text-3xl font-black text-emerald-600 dark:text-emerald-400 mt-1">#{confirmedBookingId}</p>
+                  </div>
+                  <p className="text-sm text-emerald-700 dark:text-emerald-300">The vendor has been notified. Track your booking in your dashboard.</p>
+                  <div className="flex flex-col gap-2 pt-2">
+                    <Button className="w-full rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold" onClick={() => router.push('/userBooking')}>
+                      View My Bookings
+                    </Button>
+                    <Button variant="outline" className="w-full rounded-2xl border-emerald-300 text-emerald-700" onClick={() => setConfirmedBookingId(null)}>
+                      Book Again
+                    </Button>
+                  </div>
+                </div>
+              ) : (
               <Card className="overflow-hidden border-0 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.1)] rounded-[3rem] bg-white/80 dark:bg-gray-900/80 backdrop-blur-3xl ring-1 ring-black/[0.03] dark:ring-white/[0.03]">
                 <div className="absolute top-0 inset-x-0 h-2 bg-gradient-to-r from-primary via-primary/50 to-primary" />
-                <CardHeader className="p-10 pb-6">
-                  <div className="flex justify-between items-baseline mb-2">
+                <CardHeader className="p-8 pb-4">
+                  <div className="flex justify-between items-baseline mb-1">
                     <CardTitle className="text-4xl font-black flex items-baseline gap-1 tracking-tighter">
                       {formatPrice(listing.price)}
                       {listing.price_unit !== 'fixed' && (
@@ -579,83 +668,112 @@ export default function ListingDetailPage() {
                         </span>
                       )}
                     </CardTitle>
-                    <Button variant="ghost" size="icon" className="rounded-full h-10 w-10 text-muted-foreground">
-                      <Info className="h-5 w-5" />
-                    </Button>
                   </div>
                   <div className="flex items-center gap-1.5 text-xs font-black text-primary uppercase tracking-widest bg-primary/5 w-fit px-3 py-1 rounded-full">
                     <Zap className="h-3 w-3 fill-current" />
-                    Live Availability
+                    Instant Booking
                   </div>
                 </CardHeader>
 
-                <CardContent className="p-8 pt-0 space-y-6">
+                <CardContent className="p-6 pt-2 space-y-5">
                   {listing.has_booking_flow ? (
                     <>
-                      {/* Dates */}
+                      {/* Not logged in prompt */}
+                      {!user && (
+                        <div className="p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-2xl text-center space-y-3">
+                          <p className="text-sm font-bold text-blue-800 dark:text-blue-200">Sign in to book this listing</p>
+                          <Button className="w-full rounded-xl" onClick={() => router.push(`/sign-in?redirect=/singleProduct/${listingId}`)}>
+                            Sign In to Book
+                          </Button>
+                        </div>
+                      )}
+
+                      {/* Date picker */}
                       {listing.date_type !== 'none' && (
-                        <div className="space-y-3">
-                          <Label className="text-lg font-semibold">{listing.date_type === 'single' ? 'Select Date' : 'Select Dates'}</Label>
-                          <div className="border-2 border-dashed border-muted rounded-2xl p-6 bg-card/50 backdrop-blur-sm">
+                        <div className="space-y-2">
+                          <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">
+                            📅 {listing.date_type === 'single' ? 'Select Date' : 'Select Dates'}
+                          </Label>
+                          <div className="border-2 border-dashed border-muted rounded-2xl p-3 bg-card/50">
                             {listing.date_type === 'single' ? (
-                              <DayPicker
-                                mode="single"
-                                selected={dateRange}
-                                onSelect={setDateRange}
-                                numberOfMonths={1}
-                                disabled={{ before: today }}
-                                className="w-full"
-                              />
+                              <DayPicker mode="single" selected={dateRange} onSelect={setDateRange} numberOfMonths={1} disabled={{ before: today }} className="w-full" />
                             ) : (
-                              <DayPicker
-                                mode="range"
-                                selected={dateRange}
-                                onSelect={setDateRange}
-                                numberOfMonths={1}
-                                disabled={{ before: today }}
-                                className="w-full"
-                              />
+                              <DayPicker mode="range" selected={dateRange} onSelect={setDateRange} numberOfMonths={1} disabled={{ before: today }} className="w-full" />
                             )}
                           </div>
                         </div>
                       )}
 
-                      {/* Guests */}
-                      <div className="space-y-3">
-                        <Label className="text-lg font-semibold">Guests</Label>
-                        <Input
-                          type="number"
-                          value={guests}
-                          onChange={(e) => setGuests(Number(e.target.value) || 1)}
-                          min={1}
-                          className="text-xl h-16 text-center font-semibold border-2 dark:bg-gray-800 dark:border-gray-700 hover:border-primary/50"
-                        />
-                      </div>
-
-                      {/* Message to Owner */}
-                      <div className="space-y-3">
-                        <Label className="text-lg font-semibold">
-                          Message to Owner
-                        </Label>
-                        <div className="relative">
-                          <textarea
-                            value={messageToOwner}
-                            onChange={(e) => setMessageToOwner(e.target.value)}
-                            placeholder="Hi! I'd love to book this... Any special offers?"
-                            className="w-full p-4 pr-12 h-28 resize-none rounded-xl border-2 border-muted dark:bg-gray-800 dark:border-gray-700 focus:border-primary focus:ring-2 focus:ring-primary/20"
-                            maxLength={500}
-                          />
-                          <div className="absolute bottom-2 right-3 text-xs text-muted-foreground">
-                            {messageToOwner.length}/500
-                          </div>
+                      {/* Guest stepper */}
+                      <div className="space-y-2">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">👥 Guests</Label>
+                        <div className="flex items-center gap-3 bg-muted/30 dark:bg-gray-800/50 rounded-2xl p-2">
+                          <button className="h-10 w-10 rounded-xl bg-white dark:bg-gray-700 shadow-sm flex items-center justify-center text-xl font-black hover:scale-110 active:scale-90 transition-all disabled:opacity-40" onClick={() => setGuests(g => Math.max(1, g - 1))} disabled={guests <= 1}>−</button>
+                          <span className="flex-1 text-center text-2xl font-black">{guests}</span>
+                          <button className="h-10 w-10 rounded-xl bg-white dark:bg-gray-700 shadow-sm flex items-center justify-center text-xl font-black hover:scale-110 active:scale-90 transition-all disabled:opacity-40" onClick={() => setGuests(g => Math.min(20, g + 1))} disabled={guests >= 20}>+</button>
                         </div>
                       </div>
 
-                      {/* Request Offer Button */}
+                      {/* Payment method */}
+                      <div className="space-y-2">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">💳 Payment Method</Label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button onClick={() => setPaymentMethod('cash')} className={`p-3 rounded-2xl border-2 text-sm font-bold transition-all ${paymentMethod === 'cash' ? 'border-primary bg-primary/5 text-primary' : 'border-muted bg-muted/20 text-muted-foreground hover:border-primary/40'}`}>
+                            💵 Cash at Property
+                          </button>
+                          <button onClick={() => setPaymentMethod('card')} className={`p-3 rounded-2xl border-2 text-sm font-bold transition-all relative ${paymentMethod === 'card' ? 'border-primary bg-primary/5 text-primary' : 'border-muted bg-muted/20 text-muted-foreground hover:border-primary/40'}`}>
+                            💳 Card
+                            <span className="absolute -top-2 -right-1 text-[9px] bg-amber-400 text-amber-900 font-black px-1.5 py-0.5 rounded-full">Soon</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Optional message */}
+                      <div className="space-y-2">
+                        <Label className="text-xs font-black uppercase tracking-widest text-muted-foreground">💬 Message <span className="font-normal normal-case">(optional)</span></Label>
+                        <textarea value={messageToOwner} onChange={(e) => setMessageToOwner(e.target.value)} placeholder="Any special requests?" className="w-full p-3 h-20 resize-none rounded-xl border-2 border-muted dark:bg-gray-800 dark:border-gray-700 focus:border-primary focus:ring-2 focus:ring-primary/20 text-sm" maxLength={300} />
+                      </div>
+
+                      {/* Live price breakdown */}
+                      <AnimatePresence>
+                        {(listing.date_type === 'range' ? nights > 0 : (!!dateRange || listing.date_type === 'none')) && (
+                          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="p-4 bg-primary/5 dark:bg-primary/10 rounded-2xl border border-primary/15 space-y-2.5 overflow-hidden">
+                            <p className="text-xs font-black uppercase tracking-widest text-primary">Price Breakdown</p>
+                            {listing.date_type === 'range' && nights > 0 && (
+                              <div className="flex justify-between text-sm text-muted-foreground">
+                                <span>{formatPrice(listing.price)} × {nights} {listing.price_unit || 'night'}{nights > 1 ? 's' : ''}</span>
+                                <span className="font-semibold text-foreground">{formatPrice(listing.price * nights)}</span>
+                              </div>
+                            )}
+                            {listing.date_type !== 'range' && (
+                              <div className="flex justify-between text-sm text-muted-foreground">
+                                <span>Rate</span>
+                                <span className="font-semibold text-foreground">{formatPrice(listing.price)}</span>
+                              </div>
+                            )}
+                            <div className="flex justify-between text-sm text-muted-foreground">
+                              <span>Guests</span>
+                              <span className="font-semibold text-foreground">{guests}</span>
+                            </div>
+                            <div className="flex justify-between text-sm text-muted-foreground">
+                              <span>Payment</span>
+                              <span className="font-semibold text-foreground capitalize">{paymentMethod === 'cash' ? 'Cash at Property' : 'Card'}</span>
+                            </div>
+                            <div className="pt-2 border-t border-primary/15 flex justify-between items-center">
+                              <span className="font-black text-base">Total</span>
+                              <span className="text-2xl font-black text-primary">
+                                {listing.date_type === 'range' ? formatPrice(listing.price * nights) : formatPrice(listing.price)}
+                              </span>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+
+                      {/* Book Now Button */}
                       <Button
                         size="lg"
-                        className="w-full bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-xl h-16 font-bold shadow-xl hover:shadow-2xl"
-                        onClick={handleRequestOffer}
+                        className="w-full h-14 rounded-2xl text-base font-black shadow-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white hover:shadow-blue-500/30 transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50"
+                        onClick={handleBookNow}
                         disabled={
                           bookingLoading ||
                           (listing.date_type === 'range' && (!dateRange?.from || !dateRange?.to)) ||
@@ -663,91 +781,104 @@ export default function ListingDetailPage() {
                         }
                       >
                         {bookingLoading ? (
-                          <>
-                            <Loader2 className="animate-spin mr-3 h-6 w-6" />
-                            Sending...
-                          </>
+                          <><Loader2 className="animate-spin mr-2 h-5 w-5" />Processing...</>
                         ) : (
-                          <>
-                            <Clock className="h-6 w-6 mr-3" />
-                            Send Offer Request
-                          </>
+                          <>Book Now — {listing.date_type === 'range' && nights > 0 ? formatPrice(listing.price * nights) : formatPrice(listing.price)}</>
                         )}
                       </Button>
                     </>
                   ) : (
                     <div className="p-6 bg-blue-50/50 dark:bg-blue-900/10 rounded-[2rem] border border-blue-100 flex flex-col items-center text-center gap-4">
-                      <div className="h-16 w-16 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                        <Info className="h-8 w-8" />
+                      <div className="h-14 w-14 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+                        <Info className="h-7 w-7" />
                       </div>
-                      <div className="space-y-2">
-                        <p className="font-extrabold text-blue-900 dark:text-blue-100 text-lg">Inquiry Only</p>
-                        <p className="text-sm text-blue-700 dark:text-blue-300 leading-relaxed">
-                          This listing is currently available for direct inquiries and chats only.
-                        </p>
+                      <div className="space-y-1">
+                        <p className="font-black text-blue-900 dark:text-blue-100 text-lg">Inquiry Only</p>
+                        <p className="text-sm text-blue-700 dark:text-blue-300 leading-relaxed">Chat with the vendor to arrange your visit.</p>
                       </div>
                     </div>
                   )}
 
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    className="w-full h-14 rounded-[1.25rem] border-2 flex items-center justify-center gap-3 hover:bg-primary/5 transition-all active:scale-95"
-                    onClick={handleChatWithVendor}
-                  >
-                    <MessageCircle className="h-5 w-5 text-primary" />
+                  <Button variant="outline" size="lg" className="w-full h-12 rounded-2xl border-2 flex items-center justify-center gap-2 hover:bg-primary/5 transition-all" onClick={handleChatWithVendor}>
+                    <MessageCircle className="h-4 w-4 text-primary" />
                     <span className="font-bold">Chat with Vendor</span>
                   </Button>
-
-                  {/* Price Preview */}
-                  <AnimatePresence>
-                    {(listing.date_type === 'range' ? (nights > 0) : (!!dateRange && listing.date_type !== 'none')) && (
-                      <motion.div
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: 'auto' }}
-                        exit={{ opacity: 0, height: 0 }}
-                        className="p-6 bg-primary/5 rounded-[1.5rem] border border-primary/10 overflow-hidden"
-                      >
-                        <div className="flex justify-between items-center mb-4">
-                          <span className="font-bold text-primary">Estimated Price</span>
-                          <Badge variant="secondary" className="text-[10px] uppercase tracking-wider font-bold">Offer Request</Badge>
-                        </div>
-                        <div className="space-y-3 text-sm">
-                          {listing.date_type === 'range' ? (
-                            <div className="flex justify-between text-muted-foreground">
-                              <span>{formatPrice(listing.price)} × {nights} {(listing.price_unit === 'two_portion' ? 'two portion' : listing.price_unit) || 'night'}s</span>
-                              <span className="font-medium text-foreground">{formatPrice(listing.price * nights)}</span>
-                            </div>
-                          ) : (
-                            <div className="flex justify-between text-muted-foreground">
-                              <span>Rate</span>
-                              <span className="font-medium text-foreground">{formatPrice(listing.price)}</span>
-                            </div>
-                          )}
-                          <div className="flex justify-between text-muted-foreground">
-                            <span>Service fee</span>
-                            <span className="font-medium text-emerald-600">Calculated later</span>
-                          </div>
-                          <div className="pt-3 border-t border-primary/10 flex justify-between items-center">
-                            <span className="text-lg font-bold">Total Estimated</span>
-                            <span className="text-2xl font-black text-primary">
-                              {listing.date_type === 'range' ? formatPrice(totalPrice) : formatPrice(listing.price)}
-                            </span>
-                          </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  <p className="text-center text-[10px] uppercase tracking-widest text-muted-foreground font-bold pt-4">
-                    Verified Property · Secure Request
+                  <p className="text-center text-[10px] uppercase tracking-widest text-muted-foreground font-bold pt-2 flex items-center justify-center gap-2">
+                    <ShieldCheck className="h-3 w-3 text-emerald-500" />
+                    Verified · Secure · Instant Booking
                   </p>
                 </CardContent>
               </Card>
+              )}
             </motion.div>
           </aside>
         </div>
 
+        {/* ✅ BOOKING CONFIRMATION MODAL — outside grid, full-screen */}
+        {showConfirmModal && (
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4">
+            <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => setShowConfirmModal(false)} />
+            <motion.div
+              initial={{ opacity: 0, y: 40, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              className="relative bg-white dark:bg-gray-900 rounded-[2.5rem] shadow-2xl w-full max-w-md p-8 z-10"
+            >
+              <div className="text-center mb-6">
+                <div className="h-14 w-14 bg-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-lg shadow-blue-500/30">
+                  <CheckCircle2 className="h-7 w-7 text-white" />
+                </div>
+                <h3 className="text-2xl font-black text-gray-900 dark:text-white">Confirm Your Booking</h3>
+                <p className="text-muted-foreground text-sm mt-1">Review your details before confirming</p>
+              </div>
+              <div className="space-y-3 mb-6 bg-gray-50 dark:bg-gray-800 rounded-2xl p-5">
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground font-medium">Listing</span>
+                  <span className="font-bold text-right max-w-[60%] truncate">{listing?.title}</span>
+                </div>
+                {listing?.date_type !== 'none' && dateRange && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground font-medium">Date{listing?.date_type === 'range' ? 's' : ''}</span>
+                    <span className="font-bold text-right">
+                      {listing?.date_type === 'range'
+                        ? `${(dateRange as any).from?.toLocaleDateString()} → ${(dateRange as any).to?.toLocaleDateString()}`
+                        : (dateRange as any).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
+                {listing?.date_type === 'range' && nights > 0 && (
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground font-medium">Duration</span>
+                    <span className="font-bold">{nights} {nights > 1 ? 'nights' : 'night'}</span>
+                  </div>
+                )}
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground font-medium">Guests</span>
+                  <span className="font-bold">{guests}</span>
+                </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground font-medium">Payment</span>
+                  <span className="font-bold">{paymentMethod === 'cash' ? '💵 Cash at Property' : '💳 Card'}</span>
+                </div>
+                <div className="pt-3 border-t border-gray-200 dark:border-gray-700 flex justify-between items-center">
+                  <span className="font-black text-base">Total</span>
+                  <span className="text-2xl font-black text-blue-600">
+                    {listing ? (listing.date_type === 'range' && nights > 0 ? formatPrice(listing.price * nights) : formatPrice(listing.price)) : ''}
+                  </span>
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <Button variant="outline" className="flex-1 rounded-2xl" onClick={() => setShowConfirmModal(false)}>Cancel</Button>
+                <Button
+                  className="flex-1 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black shadow-lg"
+                  onClick={handleConfirmBooking}
+                  disabled={bookingLoading}
+                >
+                  {bookingLoading ? <><Loader2 className="animate-spin mr-2 h-4 w-4" />Booking...</> : 'Confirm Booking'}
+                </Button>
+              </div>
+            </motion.div>
+          </div>
+        )}
 
         {/* Reorganized Bottom Content */}
         <div className="mt-24 space-y-24">
@@ -1030,23 +1161,32 @@ export default function ListingDetailPage() {
               >
                 <h3 className="text-2xl font-extrabold mb-8 tracking-tight">Share Your Experience</h3>
 
-                {eligibleBookings.length > 0 ? (
+                {(eligibleBookings.length > 0 || listing?.allows_reviews_without_booking) ? (
                   <div className="space-y-8">
-                    <div className="space-y-3">
-                      <Label className="font-bold text-sm uppercase tracking-wider text-muted-foreground">Select verified booking</Label>
-                      <Select value={selectedBookingId} onValueChange={setSelectedBookingId}>
-                        <SelectTrigger className="w-full h-14 rounded-2xl border-2 border-muted dark:border-gray-700 focus:border-primary bg-white/50 dark:bg-gray-800/50 font-medium">
-                          <SelectValue placeholder="Choose a booking" />
-                        </SelectTrigger>
-                        <SelectContent className="rounded-2xl shadow-2xl border-muted">
-                          {eligibleBookings.map((booking) => (
-                            <SelectItem key={booking.id} value={booking.id.toString()} className="rounded-xl my-1">
-                              {new Date(booking.start_date).toLocaleDateString()} to {new Date(booking.end_date).toLocaleDateString()}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
+                    {!listing?.allows_reviews_without_booking && eligibleBookings.length > 0 && (
+                      <div className="space-y-3">
+                        <Label className="font-bold text-sm uppercase tracking-wider text-muted-foreground">Select verified booking</Label>
+                        <Select value={selectedBookingId} onValueChange={setSelectedBookingId}>
+                          <SelectTrigger className="w-full h-14 rounded-2xl border-2 border-muted dark:border-gray-700 focus:border-primary bg-white/50 dark:bg-gray-800/50 font-medium">
+                            <SelectValue placeholder="Choose a booking" />
+                          </SelectTrigger>
+                          <SelectContent className="rounded-2xl shadow-2xl border-muted">
+                            {eligibleBookings.map((booking) => (
+                              <SelectItem key={booking.id} value={booking.id.toString()} className="rounded-xl my-1">
+                                {new Date(booking.start_date).toLocaleDateString()} to {new Date(booking.end_date).toLocaleDateString()}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                    {listing?.allows_reviews_without_booking && (
+                      <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-2xl p-4 mb-4">
+                        <p className="text-sm text-blue-900 dark:text-blue-100">
+                          <strong>Note:</strong> This category allows reviews without booking. Share your experience based on your visit!
+                        </p>
+                      </div>
+                    )}
 
                     <div className="space-y-3">
                       <Label className="font-bold text-sm uppercase tracking-wider text-muted-foreground">Your overall rating</Label>
@@ -1077,7 +1217,7 @@ export default function ListingDetailPage() {
 
                     <Button
                       onClick={handleSubmitReview}
-                      disabled={submittingReview || reviewComment.length < 10}
+                      disabled={submittingReview || reviewComment.length < 10 || (!listing?.allows_reviews_without_booking && !selectedBookingId)}
                       className="w-full h-16 font-black text-lg rounded-2xl group relative overflow-hidden active:scale-95 transition-all shadow-lg hover:shadow-2xl"
                     >
                       {submittingReview ? (
@@ -1085,7 +1225,7 @@ export default function ListingDetailPage() {
                       ) : (
                         <>
                           <Send className="mr-2 h-5 w-5 transition-transform group-hover:translate-x-2 group-hover:-translate-y-2" />
-                          Submit Verified Review
+                          {listing?.allows_reviews_without_booking ? "Submit Review" : "Submit Verified Review"}
                         </>
                       )}
                     </Button>

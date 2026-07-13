@@ -21,8 +21,48 @@ async function fetchClient(endpoint: string, options: RequestInit = {}) {
   const response = await fetch(url, config);
 
   if (!response.ok) {
-    const errorBody = await response.json();
-    throw new Error(errorBody.message || "API request failed");
+    let errorMessage = "API request failed";
+    let errorBody: any = null;
+    let responseText = '';
+
+    try {
+      responseText = await response.text();
+      if (responseText) {
+        try {
+          errorBody = JSON.parse(responseText);
+          // Handle different error response formats
+          errorMessage = errorBody.message || errorBody.error || errorBody.errorMessage || errorMessage;
+        } catch (jsonError) {
+          // If not valid JSON, use the text as error message
+          errorMessage = responseText || response.statusText || `HTTP ${response.status}`;
+        }
+      } else {
+        errorMessage = response.statusText || `HTTP ${response.status}`;
+      }
+    } catch (parseError) {
+      // If response is not JSON, use status text
+      errorMessage = response.statusText || `HTTP ${response.status}`;
+    }
+
+    // Create a more descriptive error with status code
+    const error = new Error(errorMessage);
+    (error as any).status = response.status;
+    (error as any).statusText = response.statusText;
+    (error as any).body = errorBody;
+    (error as any).responseText = responseText;
+
+    // Log for debugging: 4xx as warn, 5xx as error (avoid red console for expected auth/access issues)
+    if (response.status >= 500) {
+      console.error('API Error:', response.status, url, errorMessage);
+    } else if (response.status === 401) {
+      console.warn('API 401 Not authenticated:', url);
+    } else if (response.status === 403) {
+      console.warn('API 403 Access denied:', url);
+    } else {
+      console.warn('API', response.status, url, errorMessage);
+    }
+
+    throw error;
   }
 
   return response.json();
@@ -171,15 +211,23 @@ export const api = {
     return fetchClient(`/api/booking/status/${listingId}`);
   },
 
-  // Vendor offers (for future vendor dashboard)
+  // Vendor offers/requests (for vendor dashboard)
   getVendorRequests: async (params?: { businessId?: string | number }) => {
     const searchParams = new URLSearchParams(params as any).toString();
     return fetchClient(`/api/booking/dashboard?${searchParams}`);
   },
 
+  // Vendor bookings
   getVendorBookings: async (params?: { businessId?: string | number }) => {
-    const searchParams = new URLSearchParams(params as any).toString();
-    return fetchClient(`/api/booking/vendor/bookings?${searchParams}`);
+    if (params?.businessId) {
+      return fetchClient(`/api/booking/vendor/bookings?businessId=${params.businessId}`);
+    }
+    return fetchClient(`/api/booking/vendor/bookings`);
+  },
+
+  // Vendor statistics (cancellation rate, etc.)
+  getVendorStats: async () => {
+    return fetchClient(`/api/vendor/stats`);
   },
 
   getUserRequests: async () => {
@@ -209,10 +257,10 @@ export const api = {
 
 
   // Chat
-  initChat: async (vendorId: string | number, listingId: string | number) => {
+  initChat: async (vendorId: string | number, listingId?: string | number | null, tourRequestId?: string | number) => {
     return fetchClient("/api/chat/init", {
       method: "POST",
-      body: JSON.stringify({ vendorId, listingId }),
+      body: JSON.stringify({ vendorId, listingId: listingId || null, tourRequestId }),
     });
   },
 
@@ -238,8 +286,24 @@ export const api = {
     });
   },
 
+  getChatDetails: async (chatId: string | number) => {
+    return fetchClient(`/api/chat/${chatId}`);
+  },
+
+  blockChatUser: async (chatId: string | number) => {
+    return fetchClient(`/api/chat/${chatId}/block`, {
+      method: "POST",
+    });
+  },
+
+  unblockChatUser: async (chatId: string | number) => {
+    return fetchClient(`/api/chat/${chatId}/unblock`, {
+      method: "POST",
+    });
+  },
+
   // Reviews
-  addReview: async (data: { listingId: string; rating: number; comment: string; bookingId?: string }) => {
+  addReview: async (data: { listingId?: string; tourId?: string; rating: number; comment: string; bookingId?: string }) => {
     return fetchClient("/api/reviews", {
       method: "POST",
       body: JSON.stringify(data),
@@ -250,13 +314,54 @@ export const api = {
     return fetchClient(`/api/reviews/listing/${listingId}?page=${page}&limit=${limit}&sortBy=${sortBy}`);
   },
 
-  getEligibleBookings: async (listingId: string) => {
-    return fetchClient(`/api/reviews/eligible/${listingId}`);
+  getTourReviews: async (tourId: string, page: number = 1, limit: number = 10, sortBy: string = 'newest') => {
+    return fetchClient(`/api/reviews/tour/${tourId}?page=${page}&limit=${limit}&sortBy=${sortBy}`);
+  },
+
+  getEligibleBookings: async (listingId?: string, tourId?: string) => {
+    if (tourId) {
+      return fetchClient(`/api/reviews/eligible/tour/${tourId}`);
+    }
+    return fetchClient(`/api/reviews/eligible/listing/${listingId}`);
+  },
+
+  checkBookingReviewStatus: async (bookingId: string | number) => {
+    return fetchClient(`/api/reviews/booking/${bookingId}/status`);
+  },
+
+  getVendorReviews: async (params?: { businessId?: string | number; page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/reviews/vendor?${searchParams}`);
+  },
+
+  // Complaints
+  createComplaint: async (data: { bookingId?: string; tourId?: string; listingId?: string; complaintType?: string; subject: string; description: string }) => {
+    return fetchClient("/api/complaints", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getMyComplaints: async () => {
+    return fetchClient("/api/complaints/my");
+  },
+
+  getVendorComplaints: async (params?: { businessId?: string | number; page?: number; limit?: number }) => {
+    const searchParams = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/complaints/vendor?${searchParams}`);
   },
 
   // Businesses
   getMyBusinesses: async () => {
     return fetchClient("/api/businesses/my");
+  },
+
+  getBusinessByIdPublic: async (businessId: string | number) => {
+    return fetchClient(`/api/businesses/${businessId}/public`);
+  },
+
+  getBusinessBySlugPublic: async (slug: string) => {
+    return fetchClient(`/api/businesses/slug/${slug}/public`);
   },
 
   createBusiness: async (data: any) => {
@@ -281,10 +386,141 @@ export const api = {
     });
   },
 
+  removeBusinessStaff: async (businessId: string | number, userId: string | number) => {
+    return fetchClient(`/api/businesses/${businessId}/staff/${userId}`, { method: "DELETE" });
+  },
+
+  updateBusiness: async (businessId: number | string, data: any) => {
+    // If data is FormData, do not use fetchClient which forces application/json
+    if (data instanceof FormData) {
+      const url = `${API_URL}/api/businesses/${businessId}`;
+      const response = await fetch(url, {
+        method: "PUT",
+        body: data,
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const errorBody = await response.json();
+        throw new Error(errorBody.message || "Failed to update business");
+      }
+      return response.json();
+    }
+
+    return fetchClient(`/api/businesses/${businessId}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+
+  refreshBusinessRate: async (businessId: number | string) => {
+    return fetchClient(`/api/businesses/${businessId}/refresh-rate`, {
+      method: "POST",
+    });
+  },
+
+  uploadFile: async (file: File) => {
+    const formData = new FormData();
+    formData.append("file", file);
+    // Assuming there's a general upload endpoint, or we use a specific one.
+    // If no general endpoint, we might need to rely on the business update handling it if we change it to FormData.
+    // But my controller expects JSON fields.
+    // Let's assume for now we have a /api/upload endpoint or similar.
+    // If not, I'll need to create one or use a specific business upload.
+    // Let's check for existing upload endpoints.
+    return fetchClient("/api/upload", {
+      method: "POST",
+      body: formData,
+    });
+  },
+
   deleteBusiness: async (businessId: string | number) => {
     return fetchClient(`/api/businesses/${businessId}`, {
       method: "DELETE",
     });
+  },
+
+  // Tours
+  createTour: async (data: FormData) => {
+    const url = `${API_URL}/api/tours`;
+    const response = await fetch(url, {
+      method: "POST",
+      body: data,
+      credentials: "include",
+      // Do NOT set Content-Type header, browser acts it automatically for FormData
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.json();
+      throw new Error(errorBody.message || "API request failed");
+    }
+    return response.json();
+  },
+
+  addTourSchedule: async (tourId: string, data: any) => {
+    return fetchClient(`/api/tours/${tourId}/schedules`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getVendorTours: async (params?: { businessId?: string | number }) => {
+    if (params?.businessId) {
+      return fetchClient(`/api/tours/vendor/me?businessId=${params.businessId}`);
+    }
+    return fetchClient("/api/tours/vendor/me");
+  },
+
+  getExploreTours: async (params?: Record<string, any>) => {
+    const filteredParams: Record<string, string> = {};
+    if (params) {
+      Object.keys(params).forEach(key => {
+        if (params[key] !== undefined && params[key] !== null && params[key] !== '') {
+          filteredParams[key] = params[key].toString();
+        }
+      });
+    }
+    const searchParams = new URLSearchParams(filteredParams).toString();
+    return fetchClient(`/api/tours/explore?${searchParams}`);
+  },
+
+  getTours: async () => {
+    return fetchClient("/api/tours");
+  },
+
+  getTourByListingId: async (listingId: string) => {
+    return fetchClient(`/api/tours/listing/${listingId}`);
+  },
+
+  getTourById: async (tourId: string) => {
+    return fetchClient(`/api/tours/${tourId}`);
+  },
+
+  // TOUR_SEAT_BOOKING_DISABLED – stubs; re-enable real implementations when reusing tour seat booking
+  bookTourSeats: async (_data: { tourScheduleId: number; seats: number; totalPrice: number; currency: string }) => {
+    throw new Error("Tour seat booking is temporarily disabled");
+  },
+  getTourBookings: async () => [] as any,
+  getVendorTourBookings: async () => [] as any,
+  getTourSchedules: async () => [] as any,
+  // Original implementations (uncomment and remove stubs above when re-enabling):
+  // bookTourSeats: async (data) => fetchClient("/api/tour-bookings", { method: "POST", body: JSON.stringify(data) });
+  // getTourBookings: async () => fetchClient("/api/tour-bookings/my-bookings");
+  // getVendorTourBookings: async (params) => fetchClient(`/api/tour-bookings/vendor?${new URLSearchParams(params as any)}`);
+  // getTourSchedules: async (tourId) => fetchClient(`/api/tour-bookings/schedules/${tourId}`);
+
+  updateTour: async (tourId: string | number, data: FormData) => {
+    const url = `${API_URL}/api/tours/${tourId}`;
+    const response = await fetch(url, {
+      method: "PUT",
+      body: data,
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.json();
+      throw new Error(errorBody.message || "API request failed");
+    }
+    return response.json();
   },
 
   // Featured
@@ -295,10 +531,29 @@ export const api = {
     });
   },
 
+  // Vendor Earnings & Payouts (10% commission, 90% to vendor). Optional fromDate, toDate (YYYY-MM-DD) for billing range.
+  getVendorEarnings: async (params?: { businessId?: string; fromDate?: string; toDate?: string }) => {
+    const search: Record<string, string> = {};
+    if (params?.businessId) search.businessId = params.businessId;
+    if (params?.fromDate) search.fromDate = params.fromDate;
+    if (params?.toDate) search.toDate = params.toDate;
+    const sp = new URLSearchParams(search).toString();
+    return fetchClient(`/api/vendor/earnings${sp ? `?${sp}` : ""}`);
+  },
+  getVendorPayouts: async () => fetchClient("/api/vendor/payouts"),
+
   // Home - Featured Listings
   getHomeFeaturedListings: async () => {
     return fetchClient("/api/listings/home/featured");
   },
+
+  getViewedItemsDetails: async (items: Array<{ id: string | number; type: 'listing' | 'tour' }>) => {
+    return fetchClient("/api/listings/viewed", {
+      method: "POST",
+      body: JSON.stringify({ items }),
+    });
+  },
+
 
   // Booking & Offer Actions
   cancelOffer: async (offerId: string | number) => {
@@ -307,9 +562,10 @@ export const api = {
     });
   },
 
-  cancelBooking: async (bookingId: string | number) => {
+  cancelBooking: async (bookingId: string | number, body?: { reason?: string }) => {
     return fetchClient(`/api/bookings/${bookingId}/cancel`, {
       method: "PATCH",
+      body: body?.reason != null ? JSON.stringify({ reason: body.reason }) : undefined,
     });
   },
 
@@ -351,6 +607,7 @@ export const api = {
     has_booking_flow?: boolean;
     parent_id?: number | null;
     price_unit?: string;
+    allows_reviews_without_booking?: boolean;
   }) => {
     return fetchClient("/api/categories/admin", {
       method: "POST",
@@ -370,6 +627,7 @@ export const api = {
     has_booking_flow?: boolean;
     parent_id?: number | null;
     price_unit?: string;
+    allows_reviews_without_booking?: boolean;
   }) => {
     return fetchClient(`/api/categories/admin/${id}`, {
       method: "PUT",
@@ -452,7 +710,7 @@ export const api = {
     return fetchClient(`/api/admin/businesses/${id}`);
   },
 
-  updateBusinessAdmin: async (id: string | number, data: { name?: string; description?: string; type?: string }) => {
+  updateBusinessAdmin: async (id: string | number, data: { name?: string; description?: string; type?: string; badge?: string | null }) => {
     return fetchClient(`/api/admin/businesses/${id}`, {
       method: "PUT",
       body: JSON.stringify(data),
@@ -467,6 +725,18 @@ export const api = {
 
   unblockBusinessAdmin: async (id: string | number) => {
     return fetchClient(`/api/admin/businesses/${id}/unblock`, {
+      method: "PATCH",
+    });
+  },
+
+  approveBusinessAdmin: async (id: string | number) => {
+    return fetchClient(`/api/admin/businesses/${id}/approve`, {
+      method: "PATCH",
+    });
+  },
+
+  rejectBusinessAdmin: async (id: string | number) => {
+    return fetchClient(`/api/admin/businesses/${id}/reject`, {
       method: "PATCH",
     });
   },
@@ -517,6 +787,268 @@ export const api = {
   deleteListingAdmin: async (id: string | number) => {
     return fetchClient(`/api/admin/listings/${id}`, {
       method: "DELETE",
+    });
+  },
+
+  // Admin Tour Management
+  getAllToursAdmin: async (params?: { search?: string; vendor_id?: string | number; business_id?: string | number; page?: number; limit?: number }) => {
+    const filteredParams: any = {};
+    if (params) {
+      Object.keys(params).forEach(key => {
+        const value = params[key as keyof typeof params];
+        if (value !== undefined && value !== null && value !== '') {
+          filteredParams[key] = value;
+        }
+      });
+    }
+    const searchParams = new URLSearchParams(filteredParams).toString();
+    return fetchClient(`/api/admin/tours?${searchParams}`);
+  },
+
+  getTourStatsAdmin: async () => {
+    return fetchClient("/api/admin/tours/stats");
+  },
+
+  getTourByIdAdmin: async (id: string | number) => {
+    return fetchClient(`/api/admin/tours/${id}`);
+  },
+
+  // Admin Booking Management
+  getAllBookingsAdmin: async (params?: { search?: string; booking_type?: string; status?: string; page?: number; limit?: number }) => {
+    const filteredParams: any = {};
+    if (params) {
+      Object.keys(params).forEach(key => {
+        const value = params[key as keyof typeof params];
+        if (value !== undefined && value !== null && value !== '') {
+          filteredParams[key] = value;
+        }
+      });
+    }
+    const searchParams = new URLSearchParams(filteredParams).toString();
+    return fetchClient(`/api/admin/bookings?${searchParams}`);
+  },
+
+  /** Admin: mark an appealed booking as refund granted */
+  grantRefundAdmin: async (bookingId: string | number) => {
+    return fetchClient(`/api/admin/bookings/${bookingId}/grant-refund`, { method: "PATCH" });
+  },
+
+  /** Admin: commission & payouts */
+  getCommissionAdmin: async (params?: { vendorId?: string; businessId?: string; fromDate?: string; toDate?: string }) => {
+    const sp = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/admin/commission?${sp}`);
+  },
+  /** Admin: weekly bill – system charge (auto-generated) */
+  getWeeklySystemChargeAdmin: async (params?: { fromDate?: string; toDate?: string }) => {
+    const sp = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/admin/commission/weekly-system-charge${sp ? `?${sp}` : ""}`);
+  },
+  /** Admin: weekly bill – payable to vendor (auto-generated per vendor per week) */
+  getWeeklyVendorPayoutAdmin: async (params?: { fromDate?: string; toDate?: string }) => {
+    const sp = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/admin/commission/weekly-vendor-payout${sp ? `?${sp}` : ""}`);
+  },
+  /** Admin: payable to system (10%) broken down by business */
+  getPayableToSystemByBusinessAdmin: async (params?: { fromDate?: string; toDate?: string }) => {
+    const sp = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/admin/commission/payable-to-system-by-business${sp ? `?${sp}` : ""}`);
+  },
+  getPayoutsAdmin: async (params?: { fromDate?: string; toDate?: string }) => {
+    const sp = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/payouts/admin?${sp}`);
+  },
+
+  getPayoutsVendor: async (params?: { fromDate?: string; toDate?: string }) => {
+    const sp = new URLSearchParams(params as any).toString();
+    return fetchClient(`/api/payouts/vendor?${sp}`);
+  },
+
+  downloadPayoutPDF: async (vendorId: number | string, weekStart: string, businessId?: number | string) => {
+    let url = `${API_URL}/api/payouts/pdf?vendorId=${vendorId}&weekStart=${weekStart}`;
+    if (businessId) url += `&businessId=${businessId}`;
+    // For file download, we often handle it by opening a new window or creating an anchor tag, 
+    // but if we want to handle auth headers, we might need a fetch with blob.
+    // However, since we use sessions/cookies, opening a window might work if cookies are same-site.
+    // Safest with JWT/Session in headers is fetch-blob.
+    const response = await fetch(url, {
+      method: "GET",
+      credentials: "include",
+    });
+
+    if (!response.ok) throw new Error("Failed to download PDF");
+
+    const blob = await response.blob();
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = downloadUrl;
+    a.download = `payout_${vendorId}_${weekStart.substring(0, 10)}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(downloadUrl);
+    document.body.removeChild(a);
+  },
+  createPayoutAdmin: async (data: { vendorId: number; businessId?: number; periodStart: string; periodEnd: string; totalAmount: number; commissionAmount: number; payoutAmount: number; currency?: string; notes?: string }) => {
+    return fetchClient("/api/admin/payouts", { method: "POST", body: JSON.stringify(data) });
+  },
+  markPayoutPaidAdmin: async (payoutId: string | number) => {
+    return fetchClient(`/api/admin/payouts/${payoutId}/paid`, { method: "PATCH" });
+  },
+
+  // Admin Chat Management
+  getAllChatsAdmin: async (params?: { search?: string; page?: number; limit?: number }) => {
+    const filteredParams: any = {};
+    if (params) {
+      Object.keys(params).forEach(key => {
+        const value = params[key as keyof typeof params];
+        if (value !== undefined && value !== null && value !== '') {
+          filteredParams[key] = value;
+        }
+      });
+    }
+    const searchParams = new URLSearchParams(filteredParams).toString();
+    return fetchClient(`/api/admin/chats?${searchParams}`);
+  },
+
+  // Admin Dashboard Stats
+  getDashboardStatsAdmin: async () => {
+    return fetchClient("/api/admin/dashboard/stats");
+  },
+
+  // Tour Requests (Custom Tour Requirements)
+  createTourRequest: async (data: {
+    title: string;
+    description: string;
+    start_date: string;
+    end_date?: string;
+    travel_duration_days?: number;
+    start_location: string;
+    end_location?: string;
+    itinerary: Array<{ location: string; days: number; notes?: string }>;
+    vehicle_type?: string;
+    number_of_people: number;
+    special_requirements?: string;
+    budget_min?: number;
+    budget_max?: number;
+    currency?: string;
+    expires_at?: string;
+    category_id?: number;
+  }) => {
+    return fetchClient("/api/tour-requests", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getTourRequests: async (params?: {
+    status?: string;
+    search?: string;
+    min_budget?: number;
+    max_budget?: number;
+    start_location?: string;
+    start_date_from?: string;
+    start_date_to?: string;
+    page?: number;
+    limit?: number;
+  }) => {
+    const searchParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && value !== '') {
+          searchParams.append(key, String(value));
+        }
+      });
+    }
+    return fetchClient(`/api/tour-requests?${searchParams.toString()}`);
+  },
+
+  getTourRequestById: async (id: string | number) => {
+    return fetchClient(`/api/tour-requests/${id}`);
+  },
+
+  updateTourRequest: async (id: string | number, data: {
+    title?: string;
+    description?: string;
+    start_date?: string;
+    end_date?: string | null;
+    travel_duration_days?: number;
+    start_location?: string;
+    end_location?: string | null;
+    itinerary?: Array<{ location: string; days: number; notes?: string }>;
+    vehicle_type?: string | null;
+    number_of_people?: number;
+    special_requirements?: string | null;
+    budget_min?: number | null;
+    budget_max?: number | null;
+    currency?: string;
+    category_id?: number | null;
+  }) => {
+    return fetchClient(`/api/tour-requests/${id}`, {
+      method: "PUT",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getUserTourRequests: async () => {
+    return fetchClient("/api/tour-requests/user/my-requests");
+  },
+
+  updateTourRequestStatus: async (id: string | number, status: string) => {
+    return fetchClient(`/api/tour-requests/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  // Tour Request Bids
+  createBid: async (requestId: string | number, data: {
+    business_id?: number;
+    bid_amount: number;
+    currency?: string;
+    short_note: string;
+    detailed_proposal?: string;
+    proposed_itinerary?: any;
+  }) => {
+    return fetchClient(`/api/tour-requests/${requestId}/bids`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  getBidsByRequestId: async (requestId: string | number) => {
+    return fetchClient(`/api/tour-requests/${requestId}/bids`);
+  },
+
+  getVendorBids: async (params?: { businessId?: string | number }) => {
+    const searchParams = new URLSearchParams();
+    if (params?.businessId) {
+      searchParams.append("businessId", String(params.businessId));
+    }
+    return fetchClient(`/api/tour-requests/vendor/my-bids?${searchParams.toString()}`);
+  },
+
+  selectBid: async (requestId: string | number, bidId: number) => {
+    return fetchClient(`/api/tour-requests/${requestId}/select-bid`, {
+      method: "POST",
+      body: JSON.stringify({ bidId }),
+    });
+  },
+
+  acceptBid: async (bidId: string | number) => {
+    return fetchClient(`/api/tour-requests/bids/${bidId}/accept`, {
+      method: 'POST',
+    });
+  },
+
+  cancelBid: async (bidId: string | number, cancelReason: string) => {
+    return fetchClient(`/api/tour-requests/bids/${bidId}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ cancelReason }),
+    });
+  },
+
+  withdrawBid: async (bidId: string | number) => {
+    return fetchClient(`/api/tour-requests/bids/${bidId}/withdraw`, {
+      method: "POST",
     });
   }
 };

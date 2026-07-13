@@ -12,7 +12,7 @@ interface SocketContextType {
     isConnected: boolean;
     activeChat: { id: number; recipientName: string; recipientImage?: string } | null;
     isMinimized: boolean;
-    openChat: (vendorId: string, listingId: string, recipientName: string, recipientImage?: string) => Promise<void>;
+    openChat: (vendorId: string, listingId: string | null, recipientName: string, recipientImage?: string) => Promise<void>;
     closeChat: () => void;
     setMinimized: (minimized: boolean) => void;
     unreadCount: number;
@@ -54,13 +54,14 @@ export const SocketProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         } catch (e) { }
     };
 
-    const openChat = async (vendorId: string, listingId: string, recipientName: string, recipientImage?: string) => {
+    const openChat = async (vendorId: string, listingId: string | null, recipientName: string, recipientImage?: string) => {
         if (!user) {
-            toast.error("Please login to chat with vendor");
+            toast.error("Please login to chat");
             return;
         }
         try {
-            const chat = await api.initChat(vendorId, listingId);
+            // For tour requests, listingId can be null
+            const chat = await api.initChat(vendorId, listingId || undefined);
             setActiveChat({
                 id: chat.id,
                 recipientName,

@@ -2,11 +2,11 @@ import { faker } from '@faker-js/faker';
 import { Listing, User, Vendor, Review, Booking, Conversation, Message } from '../types';
 
 // --- User & Vendor Generation ---
-export const createMockUser = (role: 'user' | 'vendor' | 'admin' = 'user'): User => ({
+export const createMockUser = (role: 'user' | 'businessOwner' | 'admin' = 'user'): User => ({
   id: faker.string.uuid(),
   email: faker.internet.email(),
   name: faker.person.fullName(),
-  role,
+  role: role as any,
   avatar: faker.image.avatar(),
   phone: faker.phone.number(),
   verified: faker.datatype.boolean(0.8),
@@ -14,7 +14,7 @@ export const createMockUser = (role: 'user' | 'vendor' | 'admin' = 'user'): User
 });
 
 export const createMockVendor = (): Vendor => {
-  const user = createMockUser('vendor') as Vendor;
+  const user = createMockUser('businessOwner') as Vendor;
   const businessType = faker.helpers.arrayElement(['hotel', 'restaurant', 'vehicle', 'activity'] as const);
   
   return {

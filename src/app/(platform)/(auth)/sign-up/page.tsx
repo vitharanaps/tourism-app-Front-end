@@ -2,7 +2,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { FcGoogle } from "react-icons/fc";
 import { Sun, Moon } from "lucide-react";
@@ -17,6 +17,9 @@ export default function SignUpPage() {
   const [password, setPassword] = useState("");
   const [loadingEmail, setLoadingEmail] = useState(false);
   const [loadingGoogle, setLoadingGoogle] = useState(false);
+  const searchParams = useSearchParams();
+  const role = searchParams.get("role") || "user";
+  const redirect = searchParams.get("redirect") || "/";
   const [error, setError] = useState<string | null>(null);
 
   const handleEmailSignUp = async (e: React.FormEvent) => {
@@ -28,13 +31,13 @@ export default function SignUpPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name, email, password, role }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         throw new Error(data?.message || "Sign up failed");
       }
-      router.push("/");
+      router.push(redirect);
     } catch (err: any) {
       setError(err.message || "Sign up failed");
     } finally {
@@ -42,10 +45,14 @@ export default function SignUpPage() {
     }
   };
 
+
   const handleGoogle = () => {
     setError(null);
     setLoadingGoogle(true);
-    window.location.href = `${API_URL}/auth/google`;
+    const params = new URLSearchParams();
+    if (role) params.append("role", role);
+    if (redirect) params.append("redirect", redirect);
+    window.location.href = `${API_URL}/auth/google?${params.toString()}`;
   };
 
   return (
@@ -100,7 +107,7 @@ export default function SignUpPage() {
           <div className="flex items-center justify-between">
             <div>
               <h1 className="text-3xl font-bold text-gray-900 dark:text-white">
-                Create your account
+                {role === "businessOwner" ? "Create business account" : "Create your account"}
               </h1>
               <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
                 Sign up with email and password or continue with Google.
@@ -174,11 +181,12 @@ export default function SignUpPage() {
           <div className="border-t border-gray-200 dark:border-gray-800 pt-4 text-center text-sm text-gray-600 dark:text-gray-400">
             Already have an account?{" "}
             <a
-              href="/sign-in"
+              href={`/sign-in?role=${role}&redirect=${encodeURIComponent(redirect)}`}
               className="font-medium text-blue-600 dark:text-blue-400 hover:underline"
             >
               Sign in
             </a>
+
           </div>
         </div>
       </motion.div>

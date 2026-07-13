@@ -6,6 +6,7 @@ export interface User {
   name: string
   role: UserRole
   avatar?: string
+  avatar_url?: string
   phone?: string
   address?: string
   city?: string
@@ -40,6 +41,7 @@ export interface Category {
   date_type?: 'range' | 'single' | 'none';
   has_booking_flow?: boolean;
   price_unit?: string;
+  allows_reviews_without_booking?: boolean;
 }
 
 export interface Listing {
@@ -88,6 +90,10 @@ export interface Listing {
   tour_end_date?: string;
   tour_capacity?: number;
   booked_seats?: number;
+  schedule_id?: number;
+  allows_reviews_without_booking?: boolean;
+  business_is_blocked?: boolean;
+  business_badge?: string;
 }
 
 export interface Booking {
@@ -136,4 +142,16 @@ export interface Conversation {
   lastMessageAt: Date
   listingId?: string
   listing?: Listing
+}
+
+
+export interface CreateListingFormData {
+  title: string;
+  price: number;
+  currency: string;
+  price_unit: string;
+  description: string;
+  category_id: string;
+  subcategory_id: string | null;
+  images: File[];
 }

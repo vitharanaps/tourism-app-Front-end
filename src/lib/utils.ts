@@ -6,10 +6,12 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 export function formatPrice(price: number, currency = "USD") {
+  const n = Number(price);
+  if (!Number.isFinite(n)) return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(0);
   return new Intl.NumberFormat("en-US", {
     style: "currency",
     currency,
-  }).format(price)
+  }).format(n)
 }
 
 export function formatDate(date: Date | string) {

@@ -47,6 +47,7 @@ interface Category {
     amenities: string[];
     date_type: 'range' | 'single' | 'none';
     has_booking_flow: boolean;
+    allows_reviews_without_booking?: boolean;
     parent_id: number | null;
     price_unit: string | null;
     created_at: string;
@@ -70,6 +71,7 @@ export function CategoryManager() {
     const [newAmenity, setNewAmenity] = useState('');
     const [dateType, setDateType] = useState<'range' | 'single' | 'none'>('range');
     const [hasBookingFlow, setHasBookingFlow] = useState(true);
+    const [allowsReviewsWithoutBooking, setAllowsReviewsWithoutBooking] = useState(false);
     const [parentId, setParentId] = useState<string | null>(null);
 
     useEffect(() => {
@@ -103,6 +105,7 @@ export function CategoryManager() {
                 amenities,
                 date_type: dateType,
                 has_booking_flow: hasBookingFlow,
+                allows_reviews_without_booking: allowsReviewsWithoutBooking,
                 parent_id: parentId ? parseInt(parentId) : null
             });
 
@@ -133,6 +136,7 @@ export function CategoryManager() {
                 amenities,
                 date_type: dateType,
                 has_booking_flow: hasBookingFlow,
+                allows_reviews_without_booking: allowsReviewsWithoutBooking,
                 parent_id: parentId ? parseInt(parentId) : null
             });
 
@@ -184,6 +188,7 @@ export function CategoryManager() {
         setAmenities(category.amenities || []);
         setDateType(category.date_type || 'range');
         setHasBookingFlow(category.has_booking_flow !== false);
+        setAllowsReviewsWithoutBooking(category.allows_reviews_without_booking || false);
         setParentId(category.parent_id?.toString() || null);
         setShowEditModal(true);
     };
@@ -197,7 +202,7 @@ export function CategoryManager() {
         setNewAmenity('');
         setDateType('range');
         setHasBookingFlow(true);
-        setParentId(null);
+        setAllowsReviewsWithoutBooking(false);
         setParentId(null);
     };
 
@@ -563,6 +568,20 @@ export function CategoryManager() {
                                             <span className="text-sm text-muted-foreground">
                                                 {hasBookingFlow ? 'Enabled' : 'Disabled'}
                                             </span>
+                                        </div>
+                                    </div>
+                                    <div className="space-y-2 pt-2 border-t">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <Label>Allow Reviews Without Booking</Label>
+                                                <p className="text-xs text-muted-foreground mt-1">
+                                                    Enable for food/restaurant categories
+                                                </p>
+                                            </div>
+                                            <Switch
+                                                checked={allowsReviewsWithoutBooking}
+                                                onCheckedChange={setAllowsReviewsWithoutBooking}
+                                            />
                                         </div>
                                     </div>
                                 </div>

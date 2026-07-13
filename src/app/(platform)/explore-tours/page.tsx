@@ -13,11 +13,13 @@ import {
 } from "@/components/ui/select";
 import { Search, MapPin, X, SlidersHorizontal, LayoutGrid, Map as MapIcon, Calendar, Users, Navigation } from "lucide-react";
 import ListingCard from "@/components/common/ListingCard";
+import TourCard from "@/components/common/TourCard";
 import { formatPrice } from "@/lib/utils";
 import { Listing, Category } from "@/types";
 import { api } from "@/lib/api";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
+import Link from "next/link";
 import { Label } from "@/components/ui/label";
 
 export default function ExploreToursPage() {
@@ -39,6 +41,7 @@ export default function ExploreToursPage() {
 
     // Filters State
     const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
+    const [selectedCategoryId, setSelectedCategoryId] = useState(searchParams.get("categoryId") || "");
     const [priceRange, setPriceRange] = useState([
         parseInt(searchParams.get("minPrice") || "0"),
         parseInt(searchParams.get("maxPrice") || "50000")
@@ -52,7 +55,7 @@ export default function ExploreToursPage() {
     const [tourCapacity, setTourCapacity] = useState(searchParams.get("tourCapacity") || "");
 
 
-    const itemsPerPage = 9;
+    const itemsPerPage = 12;
 
     // URL Synchronization
     useEffect(() => {
@@ -62,6 +65,7 @@ export default function ExploreToursPage() {
         if (priceRange[1] < 50000) params.set("maxPrice", priceRange[1].toString());
         if (sortBy !== "newest") params.set("sort", sortBy);
         if (currentPage > 1) params.set("page", currentPage.toString());
+        if (selectedCategoryId) params.set("categoryId", selectedCategoryId);
 
         // Tour params
         if (tourStartLocation) params.set("tourStartLocation", tourStartLocation);
@@ -69,11 +73,11 @@ export default function ExploreToursPage() {
         if (tourDate) params.set("tourDate", tourDate);
         if (tourCapacity) params.set("tourCapacity", tourCapacity);
 
-        // Force category = tour
-        params.set("category", "tour");
+        // Force category = tour (though we now have specific category_id)
+        // params.set("category", "tour");
 
         router.replace(`${pathname}?${params.toString()}`, { scroll: false });
-    }, [searchQuery, priceRange, sortBy, currentPage, tourStartLocation, tourEndLocation, tourDate, tourCapacity, pathname, router]);
+    }, [searchQuery, priceRange, sortBy, currentPage, tourStartLocation, tourEndLocation, tourDate, tourCapacity, selectedCategoryId, pathname, router]);
 
     // Initial Data Fetch
     useEffect(() => {
@@ -97,35 +101,38 @@ export default function ExploreToursPage() {
         vendorId: data.vendor_id,
         title: data.title,
         description: data.description,
-        type: data.type,
-        price: parseFloat(data.price),
+        type: "tour",
+        price: parseFloat(data.price_per_seat),
         currency: data.currency || "USD",
         images: data.images || [],
         location: {
-            address: data.address,
-            city: data.city,
-            country: data.country,
-            coordinates: { lat: parseFloat(data.lat), lng: parseFloat(data.lng) },
+            address: "",
+            city: data.from_location || "",
+            country: "",
+            coordinates: { lat: 0, lng: 0 },
         },
-        amenities: data.amenities || [],
-        rating: parseFloat(data.avg_rating) || 0,
-        reviewCount: parseInt(data.review_count) || 0,
-        viewsCount: parseInt(data.views_count) || 0,
-        bookingCount: parseInt(data.booking_count) || 0,
+        amenities: [],
+        rating: 0,
+        reviewCount: 0,
+        viewsCount: 0,
+        bookingCount: data.booked_seats || 0,
         attributes: {},
-        availability: true,
-        createdAt: new Date(data.created_at),
-        updatedAt: new Date(data.updated_at || data.created_at),
+        availability: (data.available_seats || 0) > 0,
+        createdAt: new Date(data.created_at || Date.now()),
+        updatedAt: new Date(data.updated_at || data.created_at || Date.now()),
         vendor: {
-            businessName: data.business_name
+            businessName: ""
         },
-        price_unit: data.price_unit,
-        tour_start_location: data.tour_start_location,
-        tour_end_location: data.tour_end_location,
-        tour_start_date: data.tour_start_date,
-        tour_end_date: data.tour_end_date,
-        tour_capacity: data.tour_capacity ? parseInt(data.tour_capacity) : undefined,
+        price_unit: "seat",
+        tour_start_location: data.from_location,
+        tour_end_location: data.to_location,
+        tour_start_date: data.start_date,
+        tour_end_date: data.end_date,
+        tour_capacity: data.total_seats ? parseInt(data.total_seats) : undefined,
         booked_seats: data.booked_seats ? parseInt(data.booked_seats) : 0,
+        schedule_id: data.schedule_id,
+        business_name: data.business_name,
+        business_badge: data.business_badge,
     });
 
     const fetchFilteredListings = useCallback(async (page: number, append: boolean = false) => {
@@ -138,7 +145,7 @@ export default function ExploreToursPage() {
                 limit: itemsPerPage,
                 sort: sortBy,
                 search: searchQuery || undefined,
-                category: "tour", // Hardcoded for this page
+                category_id: (selectedCategoryId && selectedCategoryId !== "all") ? selectedCategoryId : undefined,
                 minPrice: priceRange[0] > 0 ? priceRange[0] : undefined,
                 maxPrice: priceRange[1] < 50000 ? priceRange[1] : undefined,
                 tourStartLocation: tourStartLocation || undefined,
@@ -147,8 +154,11 @@ export default function ExploreToursPage() {
                 tourCapacity: tourCapacity || undefined
             };
 
-            const res = await api.getExploreListings(params);
-            const mapped = res.listings.map((l: any) => mapListingData(l));
+            const res = await api.getExploreTours(params);
+            const tours = res?.tours || [];
+            const pagination = res?.pagination;
+
+            const mapped = tours.map((l: any) => mapListingData(l));
 
             if (append) {
                 setListings(prev => [...prev, ...mapped]);
@@ -156,21 +166,21 @@ export default function ExploreToursPage() {
                 setListings(mapped);
             }
 
-            setTotal(res.total);
-            setHasMore(res.listings.length === itemsPerPage);
+            setTotal(pagination?.total || mapped.length);
+            setHasMore(pagination ? page < pagination.pages : false);
         } catch (err) {
             console.error("Failed to fetch filtered listings", err);
         } finally {
             setLoading(false);
             setIsFetchingMore(false);
         }
-    }, [searchQuery, priceRange, sortBy, tourStartLocation, tourEndLocation, tourDate, tourCapacity]);
+    }, [searchQuery, priceRange, sortBy, tourStartLocation, tourEndLocation, tourDate, tourCapacity, selectedCategoryId]);
 
     // Reset to page 1 when filters change
     useEffect(() => {
         setCurrentPage(1);
         fetchFilteredListings(1, false);
-    }, [searchQuery, priceRange, sortBy, tourStartLocation, tourEndLocation, tourDate, tourCapacity]);
+    }, [searchQuery, priceRange, sortBy, tourStartLocation, tourEndLocation, tourDate, tourCapacity, selectedCategoryId]);
 
     // Load more
     useEffect(() => {
@@ -187,6 +197,7 @@ export default function ExploreToursPage() {
         setTourEndLocation("");
         setTourDate("");
         setTourCapacity("");
+        setSelectedCategoryId("");
         setCurrentPage(1);
     };
 
@@ -233,6 +244,15 @@ export default function ExploreToursPage() {
 
                         {/* Quick Actions */}
                         <div className="flex gap-2 w-full md:w-auto">
+                            <Link href="/tours-map">
+                                <Button
+                                    variant="outline"
+                                    className="h-14 rounded-2xl px-6 font-bold flex-1 md:flex-none dark:border-gray-700 dark:hover:bg-gray-800"
+                                >
+                                    <MapIcon className="h-5 w-5 mr-3" />
+                                    Map View
+                                </Button>
+                            </Link>
                             <Button
                                 variant="outline"
                                 className="h-14 rounded-2xl px-6 font-bold flex-1 md:flex-none dark:border-gray-700 dark:hover:bg-gray-800 lg:hidden"
@@ -260,6 +280,27 @@ export default function ExploreToursPage() {
                                 <Button variant="ghost" className="text-muted-foreground dark:text-gray-400 text-xs font-bold hover:text-primary dark:hover:text-primary" onClick={clearFilters}>
                                     Clear all
                                 </Button>
+                            </div>
+
+                            {/* Category Filter */}
+                            <div className="space-y-2">
+                                <Label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Category</Label>
+                                <Select value={selectedCategoryId} onValueChange={setSelectedCategoryId}>
+                                    <SelectTrigger className="w-full h-12 rounded-xl bg-muted/30 border-none font-bold">
+                                        <SelectValue placeholder="All Categories" />
+                                    </SelectTrigger>
+                                    <SelectContent className="rounded-2xl border-none shadow-2xl dark:bg-gray-800 dark:text-white">
+                                        <SelectItem value="all">All Categories</SelectItem>
+                                        {categories.filter(c => c.name.toLowerCase().includes('tour') || c.parent_id === null).map((cat) => (
+                                            <SelectItem key={cat.id} value={cat.id.toString()}>
+                                                <span className="flex items-center gap-2">
+                                                    <span>{cat.icon}</span>
+                                                    <span>{cat.name}</span>
+                                                </span>
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
                             </div>
 
                             {/* Start Location */}
@@ -406,7 +447,7 @@ export default function ExploreToursPage() {
                                             animate={{ opacity: 1, scale: 1 }}
                                             transition={{ duration: 0.3 }}
                                         >
-                                            <ListingCard listing={listing} />
+                                            <TourCard listing={listing} />
                                         </motion.div>
                                     ))}
                                 </motion.div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
+import { useWishlist } from "@/contexts/WishlistContext";
 
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
@@ -48,6 +49,7 @@ function getTypeColor(type: string) {
 export default function HomeFeaturedListings() {
   const [featuredListings, setFeaturedListings] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const { wishlistIds, toggleWishlist } = useWishlist();
 
   useEffect(() => {
     api
@@ -98,9 +100,20 @@ export default function HomeFeaturedListings() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="absolute top-3 right-3 bg-white/80 hover:bg-white"
+                  className={`absolute top-3 right-3 bg-white/80 hover:bg-white ${
+                    wishlistIds.has(listing.id) ? "text-red-500" : ""
+                  }`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    toggleWishlist(listing.id);
+                  }}
                 >
-                  <Heart className="h-4 w-4" />
+                  <Heart
+                    className={`h-4 w-4 ${
+                      wishlistIds.has(listing.id) ? "fill-current" : ""
+                    }`}
+                  />
                 </Button>
 
                 <Badge
